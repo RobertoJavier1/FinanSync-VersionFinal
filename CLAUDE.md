@@ -15,7 +15,7 @@ npm run lint     # next lint
 
 There is no test suite. Verify changes with `npm run build` and by running the app.
 
-Local env: copy `.env.local.example` to `.env.local`. **Local and production share the same Supabase database** — anything deleted locally is deleted for real.
+Local env: copy `.env.local.example` to `.env.local`, pointing at the **`finansync-dev`** Supabase project. Production (finansync.me) uses a separate Supabase project; local work must never point at it.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ Pages never call Supabase directly. The layering is:
 
 ### Database
 
-Schema lives in `supabase/migrations/` as numbered SQL files run manually in the Supabase SQL Editor (no migration CLI). Add new changes as the next numbered file. Reports use SQL functions (`0003_reportes.sql`, `security invoker`); the monthly job uses `SECURITY DEFINER` functions (`0004`) callable only with service_role. `lib/supabase/types.ts` holds the table types and must be updated by hand.
+Schema lives in `supabase/migrations/` as numbered SQL files run manually in the Supabase SQL Editor (no migration CLI). Add new changes as the next numbered file, run them on `finansync-dev` first and on production only after they work. Depending on project settings, Supabase may not grant table privileges to the API roles (it happened on `finansync-dev`); `0005` grants them explicitly to `authenticated`, so new tables need their own grants too. Reports use SQL functions (`0003_reportes.sql`, `security invoker`); the monthly job uses `SECURITY DEFINER` functions (`0004`) callable only with service_role. `lib/supabase/types.ts` holds the table types and must be updated by hand.
 
 ### Google Cloud integrations (server-only, `app/api/*`)
 

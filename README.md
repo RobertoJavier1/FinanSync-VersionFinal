@@ -98,7 +98,7 @@ cp .env.local.example .env.local
 
 | Variable | Para qué |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Conexión a Supabase (*Project Settings → API*) |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Conexión a Supabase (*Project Settings → API*). En local, las del proyecto de desarrollo |
 | `GCP_RUNTIME_PROJECT_ID`, `GCP_RUNTIME_CLIENT_EMAIL`, `GCP_RUNTIME_PRIVATE_KEY` | Llave de la cuenta de servicio `finansync-runtime` (Vision y Vertex AI) |
 | `VERTEX_LOCATION` | Endpoint de Vertex AI. Vacío = `global` (ver [Integración con Gemini](#-integración-con-gemini)) |
 | `GCS_BUCKET_NAME`, `GCS_PROJECT_ID`, `GCS_CLIENT_EMAIL`, `GCS_PRIVATE_KEY` | Bucket de facturas y llave de la cuenta `finansync-storage` |
@@ -116,16 +116,26 @@ cp .env.local.example .env.local
 
 ### 4. Crear el schema y habilitar los proveedores en Supabase
 
+Hay dos proyectos de Supabase con el mismo schema:
+
+| Proyecto | Lo usa |
+|---|---|
+| `finansync-dev` | Desarrollo local (`npm run dev`); datos de prueba |
+| Producción | [finansync.me](https://finansync.me) en Cloud Run; datos reales |
+
+Las migraciones nuevas se prueban primero en `finansync-dev` y solo después se aplican en producción. Los pasos siguientes se hacen en cada proyecto:
+
 1. **SQL Editor** → ejecutar en orden los archivos de `supabase/migrations/`:
    - `0001_schema_inicial.sql` — tablas, índices, políticas RLS y el trigger que crea el usuario y sus categorías al registrarse.
    - `0002_agregar_factura_path.sql` — columna para asociar la imagen de la factura a la transacción.
    - `0003_reportes.sql` — funciones SQL del módulo de Reportes.
    - `0004_estado_cuenta_mensual.sql` — preferencia y funciones del estado de cuenta mensual.
-2. **Authentication → Providers → Email** ✅ (para desarrollo conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
-3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console.
+   - `0005_permisos_roles.sql` — permisos de tabla para el rol `authenticated`. Según cómo se cree el proyecto, Supabase puede no darlos solo; sin ellos la app no puede leer las tablas aunque RLS lo permita.
+2. **Authentication → Providers → Email** ✅ (en `finansync-dev` conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
+3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console. Cada proyecto tiene su propio cliente OAuth (`FinanSyncWeb` para producción, `FinanSync Dev` para desarrollo), con el callback de su proyecto como URI de redireccionamiento.
 4. **Authentication → URL Configuration → Redirect URLs**, agregar:
-   - `http://localhost:3000/auth/callback`
-   - `https://finansync.me/auth/callback`
+   - En `finansync-dev`: `http://localhost:3000/auth/callback`
+   - En producción: `https://finansync.me/auth/callback`
 
 ### 5. Ejecutar en desarrollo
 
@@ -135,7 +145,7 @@ npm run dev
 
 Abrir [http://localhost:3000](http://localhost:3000) en el navegador.
 
-> Local y producción usan la misma base de Supabase: lo que se borre en local se borra de verdad.
+> En local, `.env.local` debe apuntar a `finansync-dev`: así lo que se borre o se pruebe en local no toca los datos de producción.
 
 ### 6. Build de producción
 
