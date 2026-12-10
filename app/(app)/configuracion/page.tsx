@@ -27,7 +27,7 @@ export default function ConfiguracionPage() {
   const { tema, setTema } = useTheme()
   const { notif, guardar: guardarNotif } = useNotif()
   const confirmar = useConfirmar()
-  const { finanzas, guardar: guardarFinanzas } = useFinanzas()
+  const { finanzas, finanzasLoaded, guardar: guardarFinanzas } = useFinanzas()
   const [activeTab, setActiveTab] = useState('perfil')
   const [saving, setSaving] = useState(false)
   const [mensaje, setMensaje] = useState<Mensaje | null>(null)
@@ -48,11 +48,11 @@ export default function ConfiguracionPage() {
     setNotifReporteMensual(notif.reporteMensual)
   }, [notif.presupuesto, notif.metas, notif.ia, notif.reporteMensual])
 
-  // sincroniza preferencias de finanzas cuando el contexto las carga de la base de datos
+  // sincroniza la moneda cuando el contexto la carga de la base de datos.
+  // las categorias no tienen copia local: se leen directo de finanzas.categorias
   useEffect(() => {
     setMoneda(finanzas.moneda)
-    setCategorias(finanzas.categorias)
-  }, [finanzas.moneda, finanzas.categorias])
+  }, [finanzas.moneda])
 
   function mostrar(tipo: 'ok' | 'error', texto: string) {
     setMensaje({ tipo, texto })
@@ -173,19 +173,48 @@ export default function ConfiguracionPage() {
   const [notifIA, setNotifIA] = useState(true)
   const [notifReporteMensual, setNotifReporteMensual] = useState(true)
 
-  // lista de categorias personalizadas con soporte para agregar y eliminar
-  const [categorias, setCategorias] = useState(['Alimentación', 'Transporte', 'Entretenimiento', 'Salud', 'Educación', 'Vivienda', 'Ropa'])
+  // las categorias se guardan en la base al momento, igual que en Presupuesto y
+  // Agregar transaccion: antes solo cambiaban en pantalla hasta "Guardar
+  // cambios", y al salir de la pagina sin guardar volvian a aparecer.
+  // Se pasa finanzas.moneda (la guardada) y no la del selector, para no
+  // guardar de paso un cambio de moneda que el usuario aun no confirmo
+  const [guardandoCategoria, setGuardandoCategoria] = useState(false)
 
-  // borrar una categoria no es inocuo: al guardar se van con ella los
-  // presupuestos de esa categoria, y sus transacciones quedan sin clasificar
+  async function guardarCategorias(nuevas: string[], textoOk: string) {
+    setGuardandoCategoria(true)
+    try {
+      await guardarFinanzas({ moneda: finanzas.moneda, categorias: nuevas })
+      mostrar('ok', textoOk)
+    } catch {
+      mostrar('error', 'No se pudo actualizar la categoría.')
+    } finally {
+      setGuardandoCategoria(false)
+    }
+  }
+
+  // borrar una categoria no es inocuo: se van con ella los presupuestos de esa
+  // categoria, y sus transacciones quedan sin clasificar
   async function quitarCategoria(cat: string) {
     const ok = await confirmar({
       titulo: `¿Quitar la categoría "${cat}"?`,
-      mensaje: 'Al guardar se eliminarán los presupuestos de esta categoría y las transacciones que la usaban quedarán sin clasificar. El historial de montos no se pierde.',
+      mensaje: 'Se eliminarán los presupuestos de esta categoría y las transacciones que la usaban quedarán sin clasificar. El historial de montos no se pierde.',
       textoConfirmar: 'Quitar',
     })
     if (!ok) return
-    setCategorias(categorias.filter((c) => c !== cat))
+    await guardarCategorias(finanzas.categorias.filter((c) => c !== cat), `Categoría "${cat}" eliminada.`)
+  }
+
+  async function agregarCategoria() {
+    const nombre = nuevaCategoria.trim()
+    if (!nombre) return
+    setNuevaCategoria('')
+    setAgregandoCategoria(false)
+    // la tabla no admite dos categorias con el mismo nombre por usuario
+    if (finanzas.categorias.some((c) => c.toLowerCase() === nombre.toLowerCase())) {
+      mostrar('error', `La categoría "${nombre}" ya existe.`)
+      return
+    }
+    await guardarCategorias([...finanzas.categorias, nombre], `Categoría "${nombre}" agregada.`)
   }
   const [nuevaCategoria, setNuevaCategoria] = useState('')
   const [agregandoCategoria, setAgregandoCategoria] = useState(false)
@@ -491,6 +520,16 @@ export default function ConfiguracionPage() {
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm p-5 md:p-6 space-y-6">
               <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Preferencias financieras</h2>
 
+              {/* el formulario espera a que lleguen los datos reales: antes mostraba
+                  los valores por defecto del contexto y, si el usuario editaba
+                  en ese momento, la carga le borraba los cambios */}
+              {!finanzasLoaded ? (
+                <div className="flex items-center gap-2 text-sm text-slate-400 py-6">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Cargando preferencias...
+                </div>
+              ) : (
+              <>
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
@@ -515,12 +554,14 @@ export default function ConfiguracionPage() {
                     Categorías de gasto predeterminadas
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    {categorias.map((cat) => (
+                    {finanzas.categorias.map((cat) => (
                       <span key={cat} className="flex items-center gap-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium px-3 py-1.5 rounded-full">
                         {cat}
                         <button
                           onClick={() => quitarCategoria(cat)}
-                          className="ml-1 text-slate-400 hover:text-red-500 transition-colors leading-none"
+                          disabled={guardandoCategoria}
+                          aria-label={`Quitar ${cat}`}
+                          className="ml-1 text-slate-400 hover:text-red-500 disabled:opacity-40 transition-colors leading-none"
                         >
                           ×
                         </button>
@@ -534,11 +575,7 @@ export default function ConfiguracionPage() {
                           onChange={(e) => setNuevaCategoria(e.target.value)}
                           onKeyDown={(e) => {
                             // enter confirma la categoria, escape cancela el input
-                            if (e.key === 'Enter' && nuevaCategoria.trim()) {
-                              setCategorias([...categorias, nuevaCategoria.trim()])
-                              setNuevaCategoria('')
-                              setAgregandoCategoria(false)
-                            }
+                            if (e.key === 'Enter') agregarCategoria()
                             if (e.key === 'Escape') {
                               setNuevaCategoria('')
                               setAgregandoCategoria(false)
@@ -549,13 +586,7 @@ export default function ConfiguracionPage() {
                           className="text-xs px-3 py-1.5 border border-green-300 dark:border-green-700 dark:bg-slate-700 dark:text-slate-200 dark:placeholder-slate-500 rounded-full outline-none focus:ring-2 focus:ring-green-300 w-28"
                         />
                         <button
-                          onClick={() => {
-                            if (nuevaCategoria.trim()) {
-                              setCategorias([...categorias, nuevaCategoria.trim()])
-                              setNuevaCategoria('')
-                              setAgregandoCategoria(false)
-                            }
-                          }}
+                          onClick={agregarCategoria}
                           className="text-xs bg-green-500 text-white px-2.5 py-1.5 rounded-full hover:bg-green-600 transition-colors"
                         >
                           OK
@@ -570,12 +601,16 @@ export default function ConfiguracionPage() {
                     ) : (
                       <button
                         onClick={() => setAgregandoCategoria(true)}
-                        className="bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 text-xs font-medium px-3 py-1.5 rounded-full border border-green-200 dark:border-green-800 hover:bg-green-100 dark:hover:bg-green-900/50 transition-colors"
+                        disabled={guardandoCategoria}
+                        className="disabled:opacity-60 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 text-xs font-medium px-3 py-1.5 rounded-full border border-green-200 dark:border-green-800 hover:bg-green-100 dark:hover:bg-green-900/50 transition-colors"
                       >
-                        + Agregar
+                        {guardandoCategoria ? 'Guardando...' : '+ Agregar'}
                       </button>
                     )}
                   </div>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
+                    Los cambios en las categorías se guardan al momento.
+                  </p>
                 </div>
               </div>
 
@@ -595,21 +630,24 @@ export default function ConfiguracionPage() {
                   onClick={async () => {
                     setSaving(true)
                     try {
-                      await guardarFinanzas({ moneda, categorias })
-                      mostrar('ok', 'Preferencias financieras guardadas.')
+                      // las categorias ya estan guardadas; este boton solo guarda la moneda
+                      await guardarFinanzas({ moneda, categorias: finanzas.categorias })
+                      mostrar('ok', 'Moneda guardada.')
                     } catch {
-                      mostrar('error', 'No se pudieron guardar las preferencias.')
+                      mostrar('error', 'No se pudo guardar la moneda.')
                     } finally {
                       setSaving(false)
                     }
                   }}
-                  disabled={saving}
+                  disabled={saving || guardandoCategoria || moneda === finanzas.moneda}
                   className="flex items-center justify-center gap-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Guardar cambios
+                  Guardar moneda
                 </button>
               </div>
+              </>
+              )}
             </div>
           )}
 
