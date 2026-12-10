@@ -7,6 +7,7 @@ import { ChevronLeft, Check, Camera, Upload, X, FileText } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones'
+import { validarImagenFactura } from '@/lib/validar-imagen'
 
 const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
 
@@ -58,6 +59,16 @@ export default function AgregarTransaccionPage() {
     const file = e.target.files?.[0]
     e.target.value = '' // permite volver a elegir el mismo archivo despues de quitarlo
     if (!file) return
+
+    // se revisa aqui antes de subirla: una foto de mas de 5 MB no se manda,
+    // asi no se gastan datos del usuario en algo que el servidor va a rechazar
+    const errorImagen = validarImagenFactura(file)
+    if (errorImagen) {
+      handleQuitarFactura()
+      setErrorFactura(errorImagen)
+      return
+    }
+
     if (facturaPreviewUrl) URL.revokeObjectURL(facturaPreviewUrl)
     setFacturaImagen(file)
     setFacturaPreviewUrl(URL.createObjectURL(file))
@@ -268,15 +279,21 @@ export default function AgregarTransaccionPage() {
 
           {errorFactura ? (
             <p className="text-xs text-amber-500 mt-2">
-              {errorFactura} — puedes llenar el formulario manualmente o{' '}
-              <button
-                type="button"
-                onClick={() => facturaImagen && analizarFactura(facturaImagen)}
-                className="underline font-medium hover:text-amber-600"
-              >
-                reintentar
-              </button>
-              .
+              {facturaImagen ? (
+                <>
+                  {errorFactura} — puedes llenar el formulario manualmente o{' '}
+                  <button
+                    type="button"
+                    onClick={() => analizarFactura(facturaImagen)}
+                    className="underline font-medium hover:text-amber-600"
+                  >
+                    reintentar
+                  </button>
+                  .
+                </>
+              ) : (
+                <>{errorFactura}</>
+              )}
             </p>
           ) : (
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
@@ -288,7 +305,7 @@ export default function AgregarTransaccionPage() {
           <input
             ref={inputCamaraRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             capture="environment"
             onChange={handleSeleccionarFactura}
             className="hidden"
@@ -296,7 +313,7 @@ export default function AgregarTransaccionPage() {
           <input
             ref={inputArchivoRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             onChange={handleSeleccionarFactura}
             className="hidden"
           />

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { leerTextoFactura } from '@/lib/vision'
-import { llamarVertexConRespaldo } from '@/lib/vertex'
+import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
+import { MENSAJE_IMAGEN_GRANDE, peticionDemasiadoGrande, validarImagenFactura } from '@/lib/validar-imagen'
 
 // umbral para confiar en el OCR. por debajo de esto lo que saco Vision no da
 // para interpretar una factura, asi que se prefiere mandarle la imagen al
@@ -32,15 +33,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    const formData = await req.formData()
-    const imagen = formData.get('imagen') as File | null
-    const categoriasRaw = formData.get('categorias') as string | null
-
-    if (!imagen) {
-      return NextResponse.json({ error: 'No se recibió ninguna imagen' }, { status: 400 })
+    // con un archivo enorme formData() falla antes de poder revisarlo, asi
+    // que el tamaño se valida primero con el encabezado
+    if (peticionDemasiadoGrande(req)) {
+      return NextResponse.json({ error: MENSAJE_IMAGEN_GRANDE }, { status: 400 })
     }
 
-    const categorias: string[] = categoriasRaw ? JSON.parse(categoriasRaw) : []
+    const formData = await req.formData()
+    const imagen = formData.get('imagen')
+    const categoriasRaw = formData.get('categorias') as string | null
+
+    // se rechaza antes de llamar a Vision o a Vertex, que se cobran por uso
+    const errorImagen = validarImagenFactura(imagen)
+    if (errorImagen || !(imagen instanceof File)) {
+      return NextResponse.json({ error: errorImagen ?? 'No se recibió ninguna imagen' }, { status: 400 })
+    }
+
+    let categorias: string[] = []
+    try {
+      const lista: unknown = categoriasRaw ? JSON.parse(categoriasRaw) : []
+      if (Array.isArray(lista)) categorias = lista.filter((c): c is string => typeof c === 'string')
+    } catch {
+      // categorias mal formadas: se sigue sin sugerir categoria
+    }
     const bytes = Buffer.from(await imagen.arrayBuffer())
 
     // paso 1: OCR con Cloud Vision.
@@ -102,7 +117,7 @@ Si el texto no corresponde a una factura o está demasiado incompleto, responde 
 ${formatoRespuesta}
 Si la imagen está borrosa, incompleta o no es una factura, responde con "es_factura": false y el resto de campos en null.`,
           },
-          { inline_data: { mime_type: imagen.type || 'image/jpeg', data: bytes.toString('base64') } },
+          { inline_data: { mime_type: imagen.type, data: bytes.toString('base64') } },
         ]
 
     const res = await llamarVertexConRespaldo({
@@ -115,8 +130,8 @@ Si la imagen está borrosa, incompleta o no es una factura, responde con "es_fac
       return NextResponse.json({ error: 'Error al analizar la factura' }, { status: 500 })
     }
 
-    const data = await res.json()
-    const textoRespuesta: string = data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
+    const data = await res.json().catch(() => null)
+    const textoRespuesta = extraerTextoVertex(data) ?? ''
 
     let resultado: FacturaExtraida
     try {

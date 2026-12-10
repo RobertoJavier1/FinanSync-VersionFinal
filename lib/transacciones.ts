@@ -137,14 +137,15 @@ export async function obtenerUrlFactura(idTransaccion: string): Promise<string> 
   return data.url
 }
 
-export async function eliminarTransaccion(uid: string, id: string): Promise<void> {
-  const { error } = await supabase
-    .from('transacciones')
-    .delete()
-    .eq('id_transaccion', id)
-    .eq('id_usuario', uid)
-
-  if (error) throw error
+// pasa por el servidor (app/api/transacciones/[id]) en vez de borrar directo
+// en Supabase, porque tambien hay que borrar la imagen de la factura del
+// bucket y el navegador no tiene acceso a GCS
+export async function eliminarTransaccion(id: string): Promise<void> {
+  const res = await fetch(`/api/transacciones/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || 'Error al eliminar la transacción')
+  }
 }
 
 // formatea "YYYY-MM-DD" → "14 feb 2026"

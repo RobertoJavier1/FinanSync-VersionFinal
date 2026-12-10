@@ -36,7 +36,7 @@ export default function TransaccionesPage() {
       mensaje: `"${t.descripcion}" por ${formatear(t.monto, t.monedaOrigen)}. Esta acción no se puede deshacer.`,
     })
     if (!ok) return
-    await eliminarTransaccion(user.id, t.id)
+    await eliminarTransaccion(t.id)
     queryClient.invalidateQueries({ queryKey: ['transacciones', user.id] })
   }
 

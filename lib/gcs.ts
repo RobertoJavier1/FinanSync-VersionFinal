@@ -53,3 +53,10 @@ export async function urlFirmadaFactura(path: string): Promise<string> {
   })
   return url
 }
+
+// borra la imagen de una factura. ignoreNotFound: si el objeto ya no existe
+// (se borro antes o nunca se termino de subir) no es un error, el resultado
+// es el mismo
+export async function borrarFactura(path: string): Promise<void> {
+  await getBucket().file(path).delete({ ignoreNotFound: true })
+}

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { llamarVertexConRespaldo } from '@/lib/vertex'
+import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
 
 // se llama por Vertex AI y no por la API key de AI Studio: la autenticacion es
 // con la cuenta de servicio finansync-runtime, controlada por IAM
@@ -112,9 +112,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Error al procesar tu mensaje' }, { status: 500 })
     }
 
-    // la respuesta viene en candidates[0].content.parts[0].text
-    const data = await res.json()
-    const reply: string = data.candidates[0].content.parts[0].text
+    // la respuesta puede venir sin texto (bloqueo de seguridad, corte por
+    // tokens): se valida cada nivel en vez de leer candidates[0] directo
+    const data = await res.json().catch(() => null)
+    const reply = extraerTextoVertex(data)
+    if (!reply) {
+      return NextResponse.json(
+        { error: 'El asistente no pudo responder ese mensaje, intenta reformularlo' },
+        { status: 502 },
+      )
+    }
     return NextResponse.json({ reply })
   } catch (error) {
     console.error('Chat error:', error)

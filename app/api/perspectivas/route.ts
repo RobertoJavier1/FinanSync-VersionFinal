@@ -1,6 +1,42 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { llamarVertexConRespaldo } from '@/lib/vertex'
+import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
+
+const TIPOS_PERSPECTIVA = ['alerta', 'positivo', 'sugerencia'] as const
+
+interface Perspectiva {
+  titulo: string
+  descripcion: string
+  tipo: (typeof TIPOS_PERSPECTIVA)[number]
+  ahorro?: number
+}
+
+// el modelo no siempre respeta el formato pedido: se aceptan solo las
+// perspectivas con titulo, descripcion y un tipo valido, y "ahorro" solo si es
+// un numero positivo
+function validarPerspectivas(valor: unknown): Perspectiva[] | null {
+  const lista = (valor as { perspectivas?: unknown } | null)?.perspectivas
+  if (!Array.isArray(lista)) return null
+
+  const validas: Perspectiva[] = []
+  for (const item of lista) {
+    const p = item as Partial<Record<keyof Perspectiva, unknown>> | null
+    if (
+      !p ||
+      typeof p.titulo !== 'string' || !p.titulo.trim() ||
+      typeof p.descripcion !== 'string' || !p.descripcion.trim() ||
+      !TIPOS_PERSPECTIVA.includes(p.tipo as Perspectiva['tipo'])
+    ) continue
+
+    validas.push({
+      titulo: p.titulo,
+      descripcion: p.descripcion,
+      tipo: p.tipo as Perspectiva['tipo'],
+      ...(typeof p.ahorro === 'number' && Number.isFinite(p.ahorro) && p.ahorro > 0 ? { ahorro: p.ahorro } : {}),
+    })
+  }
+  return validas.length > 0 ? validas : null
+}
 
 // se llama por Vertex AI y no por la API key de AI Studio: la autenticacion es
 // con la cuenta de servicio finansync-runtime, controlada por IAM
@@ -73,13 +109,28 @@ Responde ÚNICAMENTE con este JSON, sin texto adicional:
       return NextResponse.json({ error: 'Error al generar perspectivas' }, { status: 500 })
     }
 
-    const data = await res.json()
-    const text = data.candidates[0].content.parts[0].text
-    // gemini a veces envuelve el JSON en bloques ```json ... ```, se limpian antes de parsear
-    const clean = text.replace(/```json|```/g, '').trim()
-    const parsed = JSON.parse(clean)
+    const data = await res.json().catch(() => null)
+    const text = extraerTextoVertex(data)
+    if (!text) {
+      return NextResponse.json({ error: 'No se pudieron generar las perspectivas, intenta de nuevo' }, { status: 502 })
+    }
 
-    return NextResponse.json({ perspectivas: parsed.perspectivas })
+    // gemini a veces envuelve el JSON en bloques ```json ... ```, se limpian antes de parsear
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text.replace(/```json|```/g, '').trim())
+    } catch {
+      console.error('Perspectivas: el modelo no devolvio JSON valido:', text.slice(0, 500))
+      return NextResponse.json({ error: 'No se pudieron generar las perspectivas, intenta de nuevo' }, { status: 502 })
+    }
+
+    const perspectivas = validarPerspectivas(parsed)
+    if (!perspectivas) {
+      console.error('Perspectivas: el JSON no trae perspectivas validas:', text.slice(0, 500))
+      return NextResponse.json({ error: 'No se pudieron generar las perspectivas, intenta de nuevo' }, { status: 502 })
+    }
+
+    return NextResponse.json({ perspectivas })
   } catch (error) {
     console.error('Error llamando a Vertex AI:', error)
     return NextResponse.json({ error: 'Error al generar perspectivas' }, { status: 500 })

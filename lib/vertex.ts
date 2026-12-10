@@ -143,3 +143,39 @@ export async function llamarVertexConRespaldo(
   // caller pueda leer su status/mensaje
   return ultimaRespuesta!
 }
+
+/**
+ * Saca el texto de una respuesta de generateContent sin suponer su forma.
+ *
+ * Vertex puede responder 200 sin texto: candidates vacio (prompt bloqueado),
+ * un candidato sin content (finishReason SAFETY, MAX_TOKENS, RECITATION) o
+ * parts que solo traen el razonamiento del modelo. Leer directo
+ * data.candidates[0].content.parts[0].text revienta en esos casos con un
+ * TypeError. Aqui se revisa cada nivel, se ignoran las partes de pensamiento
+ * y se juntan las de texto; si no queda nada devuelve null para que la ruta
+ * responda con un error controlado.
+ */
+export function extraerTextoVertex(data: unknown): string | null {
+  const candidatos = (data as { candidates?: unknown } | null)?.candidates
+  if (!Array.isArray(candidatos) || candidatos.length === 0) return null
+
+  const candidato = candidatos[0] as { content?: { parts?: unknown }; finishReason?: string } | null
+  const partes = candidato?.content?.parts
+  if (!Array.isArray(partes)) {
+    console.error(`Vertex AI respondio sin contenido (finishReason=${candidato?.finishReason ?? '?'})`)
+    return null
+  }
+
+  const texto = partes
+    .filter((p): p is { text: string } =>
+      !!p && typeof (p as { text?: unknown }).text === 'string' && !(p as { thought?: boolean }).thought)
+    .map((p) => p.text)
+    .join('')
+    .trim()
+
+  if (!texto) {
+    console.error(`Vertex AI respondio sin texto (finishReason=${candidato?.finishReason ?? '?'})`)
+    return null
+  }
+  return texto
+}
