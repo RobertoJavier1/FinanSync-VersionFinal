@@ -131,6 +131,7 @@ Las migraciones nuevas se prueban primero en `finansync-dev` y solo después se 
    - `0003_reportes.sql` — funciones SQL del módulo de Reportes.
    - `0004_estado_cuenta_mensual.sql` — preferencia y funciones del estado de cuenta mensual.
    - `0005_permisos_roles.sql` — permisos de tabla para el rol `authenticated`. Según cómo se cree el proyecto, Supabase puede no darlos solo; sin ellos la app no puede leer las tablas aunque RLS lo permita.
+   - `0006_quitar_usuarios_categorias.sql` — quita la columna duplicada `usuarios.categorias` y los dos triggers que la mantenían.
 2. **Authentication → Providers → Email** ✅ (en `finansync-dev` conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
 3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console. Cada proyecto tiene su propio cliente OAuth (`FinanSyncWeb` para producción, `FinanSync Dev` para desarrollo), con el callback de su proyecto como URI de redireccionamiento.
 4. **Authentication → URL Configuration → Redirect URLs**, agregar:
@@ -254,7 +255,7 @@ El modelo sigue el diagrama entidad-relación del proyecto: cinco tablas, todas 
 
 | Tabla | Columnas principales |
 |---|---|
-| `usuarios` | `id_usuario` (= `auth.users.id`), `nombre`, `email`, `moneda`, `notif_presupuesto`, `notif_metas`, `notif_ia`, `notif_reporte_mensual`, `categorias` (`text[]`, derivada), `creado_en` |
+| `usuarios` | `id_usuario` (= `auth.users.id`), `nombre`, `email`, `moneda`, `notif_presupuesto`, `notif_metas`, `notif_ia`, `notif_reporte_mensual`, `creado_en` |
 | `categorias` | `id_categoria`, `id_usuario`, `nombre`, `creado_en` — único por (`id_usuario`, `nombre`) |
 | `transacciones` | `id_transaccion`, `id_usuario`, `id_categoria`, `descripcion`, `monto`, `tipo` (enum `income`/`expense`), `fecha` (`date`), `moneda_origen`, `factura_path`, `creado_en` |
 | `presupuestos` | `id_presupuesto`, `id_usuario`, `id_categoria`, `limite_mensual`, `mes`, `anio`, `color`, `icono`, `moneda_origen`, `creado_en` — único por (`id_usuario`, `id_categoria`, `mes`, `anio`) |
@@ -262,7 +263,7 @@ El modelo sigue el diagrama entidad-relación del proyecto: cinco tablas, todas 
 
 `usuarios` no reemplaza a `auth.users` — esa tabla la administra Supabase y no se toca. Es una tabla espejo en el esquema `public`, con el mismo id, donde sí se pueden guardar campos propios.
 
-**`usuarios.categorias` es derivada, no una segunda copia.** El diagrama entidad-relación del proyecto tiene el campo `categorias` dentro de `Usuarios` *y además* la tabla `Categorias`. La misma información en dos lugares suele acabar en datos que no coinciden, así que aquí la copia no la escribe la aplicación: dos triggers la mantienen. `sincronizar_categorias_usuario()` rearma el arreglo cada vez que se inserta, actualiza o borra una fila de `categorias`, y `usuarios_categorias_solo_lectura()` lo recalcula antes de cualquier `update` sobre `usuarios`, de modo que el campo no se puede dejar mal ni a propósito. La fuente de la verdad sigue siendo la tabla `categorias`, porque es la que `transacciones` y `presupuestos` referencian por llave foránea.
+**Las categorías viven solo en la tabla `categorias`.** Hasta la migración `0006`, `usuarios` tenía además una columna `categorias` (`text[]`) con los mismos nombres, mantenida por dos triggers para coincidir con el diagrama entidad-relación original. La app nunca la leía, así que se quitó: la única fuente es la tabla `categorias`, que es la que `transacciones` y `presupuestos` referencian por llave foránea.
 
 **`metas` no tiene columna `completada`**, también como en el diagrama. Una meta está cumplida cuando `monto_actual >= objetivo`, y eso ya se sabe con los datos guardados; una columna aparte podría quedar en `false` con la meta ya alcanzada. `lib/metas.ts` la calcula al leer, así que la interfaz `Meta` que usan las páginas sigue teniendo `completada: boolean`.
 
@@ -334,13 +335,11 @@ create policy "transacciones: leer las propias"
 
 Son 20 políticas en total (select / insert / update / delete por tabla).
 
-Cuatro funciones completan el esquema base:
+Dos funciones completan el esquema base:
 
 | Función | Qué hace |
 |---|---|
 | `handle_new_user()` | Trigger `after insert on auth.users`. Crea la fila de `usuarios` con el `nombre` que viene en los metadatos (o el `full_name` que manda Google) y las categorías por defecto como filas de `categorias`. |
-| `sincronizar_categorias_usuario()` | Trigger `after insert or update or delete on categorias`. Vuelve a armar `usuarios.categorias` para el usuario afectado. |
-| `usuarios_categorias_solo_lectura()` | Trigger `before update on usuarios`. Recalcula `usuarios.categorias` desde la tabla `categorias`, para que el campo no se pueda escribir a mano. |
 | `eliminar_mi_cuenta()` | `security definer`, así que puede borrar de `auth.users` sin exponer la `service_role` key en el navegador. Solo borra al usuario de la sesión actual (`auth.uid()`), y el `on delete cascade` arrastra categorías, transacciones, metas y presupuestos. Se llama desde Configuración con `supabase.rpc('eliminar_mi_cuenta')`. |
 
 Además de RLS, las rutas de IA vuelven a validar la sesión en el servidor (no dependen solo del middleware), y en Cloud Run ninguna llave de cuenta de servicio queda guardada.

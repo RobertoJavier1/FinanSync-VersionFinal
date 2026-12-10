@@ -23,8 +23,6 @@ export interface Database {
           notif_metas: boolean
           notif_ia: boolean
           notif_reporte_mensual: boolean
-          // la mantiene el trigger categorias_sincronizar; solo lectura
-          categorias: string[]
           creado_en: string
         }
         Insert: {
