@@ -24,4 +24,4 @@ npm test
 npm run build
 ```
 
-(`npm test` con Vitest se agrega en la Fase 0; hasta entonces, los otros tres.)
+`cloudbuild.yaml` corre lint, `tsc` y `npm test` antes de construir la imagen: si alguno falla, no se despliega.

@@ -28,7 +28,8 @@ export async function getComparativaMensual(meses: number): Promise<FilaComparat
   const { data, error } = await supabase.rpc('reporte_comparativa_mensual', { p_meses: meses })
   if (error) throw error
 
-  return (data ?? []).map((row: any) => ({
+  // el tipo de row sale de Functions en lib/supabase/types.ts
+  return (data ?? []).map((row) => ({
     anio: row.anio,
     mes: row.mes,
     tipo: row.tipo,
@@ -41,7 +42,7 @@ export async function getPromedioCategoria(meses: number): Promise<FilaPromedioC
   const { data, error } = await supabase.rpc('reporte_promedio_categoria', { p_meses: meses })
   if (error) throw error
 
-  return (data ?? []).map((row: any) => ({
+  return (data ?? []).map((row) => ({
     idCategoria: row.id_categoria,
     categoria: row.nombre_categoria,
     monedaOrigen: row.moneda_origen,

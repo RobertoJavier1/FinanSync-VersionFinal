@@ -1,4 +1,13 @@
 steps:
+  # 0. Revisa el codigo antes de construir: lint, tipos y pruebas. si alguno
+  #    falla, Cloud Build se detiene aqui y no se despliega nada. usa la misma
+  #    version de Node que el Dockerfile
+  - name: 'node:20'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - 'npm ci && npm run lint && npx tsc --noEmit && npm test'
+
   # 1. Construye la imagen, etiquetada con el hash corto del commit
   - name: 'gcr.io/cloud-builders/docker'
     args:

@@ -14,7 +14,7 @@ import SelectorMes from '@/components/SelectorMes'
 
 export default function TransaccionesPage() {
   const { user } = useAuth()
-  const { formatear, convertir, finanzas } = useFinanzas()
+  const { formatear, convertir } = useFinanzas()
   const confirmar = useConfirmar()
   const { mes, anio, mesNombre } = usePeriodo()
   const { data: transactions = [], isLoading: loading } = useTransaccionesPorMes(user?.id, mes, anio)

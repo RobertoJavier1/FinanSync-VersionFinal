@@ -8,12 +8,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm run dev      # dev server on http://localhost:3000
-npm run build    # production build (also the only type check: tsconfig is strict, noEmit)
+npm run build    # production build (also type-checks; tsconfig is strict, noEmit)
+npx tsc --noEmit # type check only, faster than a build
 npm start        # serve the production build
-npm run lint     # next lint
+npm run lint     # eslint . (config in eslint.config.mjs, Next.js rules via FlatCompat)
+npm test         # vitest run: tests live in __tests__/ folders next to the code (vitest.config.mts)
+npx vitest run lib/__tests__/vertex.test.ts   # a single test file
 ```
 
-There is no test suite. Verify changes with `npm run build` and by running the app.
+Before a PR, run `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`; `cloudbuild.yaml` runs the first three before building the image and stops the deploy if any fails. Tests cover pure functions in `lib/` with fake data, never real Supabase or Google Cloud calls. Also verify changes by running the app.
 
 Local env: copy `.env.local.example` to `.env.local`, pointing at the **`finansync-dev`** Supabase project. Production (finansync.me) uses a separate Supabase project; local work must never point at it.
 
