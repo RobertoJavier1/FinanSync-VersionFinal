@@ -17,7 +17,8 @@ import {
 import { agregarTransaccion } from '@/lib/transacciones'
 import { useTransacciones } from '@/hooks/useTransacciones'
 import { useMetas } from '@/hooks/useMetas'
-import SelectorEmoji from '@/components/SelectorEmoji'
+import SelectorIcono from '@/components/SelectorIcono'
+import Icono from '@/components/Icono'
 import { useQueryClient } from '@tanstack/react-query'
 
 export default function MetasPage() {
@@ -316,9 +317,10 @@ export default function MetasPage() {
                   <div className="flex items-center gap-3">
                     <div
                       className="w-10 h-10 rounded-full flex items-center justify-center text-xl flex-shrink-0"
-                      style={{ backgroundColor: `${meta.colorHex}20` }}
+                      style={{ backgroundColor: `${meta.colorHex}33` }}
                     >
-                      {meta.icono}
+                      {/* icono del color de la meta sobre un fondo tenue del mismo color (33 = 20% de opacidad) */}
+                      <Icono valor={meta.icono} className="w-5 h-5" color={meta.colorHex} />
                     </div>
                     <div>
                       <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{meta.nombre}</h3>
@@ -450,7 +452,7 @@ export default function MetasPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Ícono</label>
-                <SelectorEmoji sugerencias={ICONOS_META} valor={newIcono} onChange={setNewIcono} />
+                <SelectorIcono opciones={ICONOS_META} valor={newIcono} color={newColor} onChange={setNewIcono} />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Color</label>

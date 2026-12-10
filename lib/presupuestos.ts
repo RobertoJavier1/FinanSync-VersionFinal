@@ -4,6 +4,7 @@
 // texto y `limiteMonthly`, aunque en la base sean id_categoria y limite_mensual.
 import { supabase } from './supabase/client'
 import { getCategorias, asegurarCategoria } from './categorias'
+import type { NombreIcono } from './iconos'
 
 export interface Presupuesto {
   id: string
@@ -13,7 +14,7 @@ export interface Presupuesto {
   mes: number             // mes numerico (1-12)
   anio: number
   colorHex: string
-  icono: string
+  icono: string           // nombre de lib/iconos.ts, o un emoji en presupuestos creados antes
   monedaOrigen: string    // moneda activa del usuario al crear el presupuesto
   spent?: number          // calculado en el cliente a partir de las transacciones
 }
@@ -24,8 +25,11 @@ export const COLORES_PRESUPUESTO = [
   '#a855f7', '#06b6d4', '#f97316', '#ec4899',
 ]
 
-// iconos predefinidos para cada presupuesto
-export const ICONOS_PRESUPUESTO = ['🏠','🍽️','🚗','🛍️','🎬','💊','📚','💡','✈️','📋']
+// orden en que se ofrecen los iconos de lib/iconos.ts; el primero es el de por defecto
+export const ICONOS_PRESUPUESTO: readonly NombreIcono[] = [
+  'casa', 'comida', 'auto', 'compras', 'ropa', 'entretenimiento', 'salud', 'educacion',
+  'servicios', 'viaje', 'tecnologia', 'regalo', 'ahorro', 'meta', 'estrella', 'general',
+]
 
 export async function getPresupuestos(
   uid: string,
