@@ -32,7 +32,7 @@ Pages never call Supabase directly. The layering is:
 2. `hooks/use<Entidad>.ts` — TanStack Query wrappers. Query keys follow `['<entidad>', userId, ...filters]` (e.g. `['transacciones', userId, mes, anio]`) and use `enabled: !!userId`.
 3. Pages — read via hooks; after a mutation they call `queryClient.invalidateQueries({ queryKey: ['<entidad>', userId] })`. Keep this key convention so invalidation by prefix keeps working across pages.
 
-**Categories are referenced by name in the UI but by id in the DB.** `lib/categorias.ts` translates name ↔ id (`asegurarCategoria` creates one on the fly). Transactions whose category was deleted show `SIN_CATEGORIA` (FK is `ON DELETE SET NULL`; presupuestos FK is `CASCADE`). `usuarios.categorias` is a trigger-maintained derived array — never write it from the app.
+**Categories are referenced by name in the UI but by id in the DB.** `lib/categorias.ts` translates name ↔ id (`asegurarCategoria` creates one on the fly). Transactions whose category was deleted show `SIN_CATEGORIA` (FK is `ON DELETE SET NULL`; presupuestos FK is `CASCADE`). Categories live only in the `categorias` table (`usuarios.categorias` and its two triggers were dropped in `0006`).
 
 `Meta.completada` is computed when reading (`monto_actual >= objetivo`); there is no DB column.
 
