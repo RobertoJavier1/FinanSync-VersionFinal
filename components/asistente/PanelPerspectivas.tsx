@@ -15,7 +15,8 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
-import { useTransacciones } from '@/hooks/useTransacciones'
+import { useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { serieMensual } from '@/lib/resumenes'
 import type { Transaccion } from '@/lib/transacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useMetas } from '@/hooks/useMetas'
@@ -40,19 +41,6 @@ interface Perspectiva {
 
 // simbolo de cada moneda para mostrar el ahorro sugerido en las perspectivas
 const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
-
-// arma los datos de los ultimos 6 meses para la grafica de tendencia de gastos
-function buildTrendData(transactions: Transaccion[], convertir: (monto: number, monedaOrigen: string) => number) {
-  const now = new Date()
-  return Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1)
-    const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const gastos = transactions
-      .filter((t) => t.tipo === 'expense' && t.fechaISO?.startsWith(monthStr))
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
-    return { mes: MESES[d.getMonth()], gastos }
-  })
-}
 
 // agrupa los gastos del mes actual por categoria y devuelve las 5 mas altas para la grafica de barras
 function buildComparisonData(transactions: Transaccion[], mesActual: string, convertir: (monto: number, monedaOrigen: string) => number) {
@@ -89,11 +77,14 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const anio = now.getFullYear()
   const mesActual = `${anio}-${String(mes).padStart(2, '0')}`
 
-  const { data: transactions = [], isLoading: loadingTransacciones } = useTransacciones(user?.id)
+  // transacciones del mes actual (tarjetas, categorias, presupuestos) y gastos
+  // de los ultimos 6 meses ya sumados en Postgres (grafica de tendencia)
+  const { data: transactions = [], isLoading: loadingTransacciones } = useTransaccionesPorMes(user?.id, mes, anio)
+  const { data: filasPorMes = [], isLoading: loadingPorMes } = useTotalesPorMes(user?.id, 6)
   const { data: presupuestos = [], isLoading: loadingPresupuestos } = usePresupuestos(user?.id, mes, anio)
   const { data: metas = [], isLoading: loadingMetas } = useMetas(user?.id)
   // combina la carga de las tres fuentes, cada una con su propia cache
-  const cargando = loadingTransacciones || loadingPresupuestos || loadingMetas
+  const cargando = loadingTransacciones || loadingPorMes || loadingPresupuestos || loadingMetas
 
   // totales del mes actual convertidos a la moneda preferida del usuario
   const ingresosMes = useMemo(() =>
@@ -144,7 +135,9 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
     }),
     [metas, convertir])
 
-  const trendData = useMemo(() => buildTrendData(transactions, convertir), [transactions, convertir])
+  const trendData = useMemo(() =>
+    serieMensual(filasPorMes, convertir, new Date()).map((p) => ({ mes: MESES[p.mes - 1], gastos: p.gastos })),
+    [filasPorMes, convertir])
   const comparisonData = useMemo(() => buildComparisonData(transactions, mesActual, convertir), [transactions, mesActual, convertir])
   const healthScore = useMemo(() => calcularHealthScore(ingresosMes, gastosMes), [ingresosMes, gastosMes])
   const healthLabel = healthScore >= 80 ? 'Excelente' : healthScore >= 65 ? 'Bueno' : healthScore >= 50 ? 'Regular' : 'Atención'
@@ -153,8 +146,10 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const chartGridColor = isDark ? '#334155' : '#f1f5f9'
   const chartAxisColor = isDark ? '#64748b' : '#94a3b8'
 
-  // no hay nada registrado cuando las tres fuentes estan vacias
-  const sinDatos = !cargando && transactions.length === 0 && presupuestos.length === 0 && metas.length === 0
+  // no hay nada registrado cuando las tres fuentes estan vacias. filasPorMes
+  // cuenta los meses anteriores: con movimientos en otros meses pero no en este
+  // se sigue mostrando la tendencia, igual que antes
+  const sinDatos = !cargando && transactions.length === 0 && filasPorMes.length === 0 && presupuestos.length === 0 && metas.length === 0
 
   // payload que se le manda a gemini; su contenido serializado es la "huella" que identifica si algo cambio
   const payloadIA = useMemo(() => ({

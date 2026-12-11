@@ -8,7 +8,7 @@ import ReactMarkdown from 'react-markdown'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { useQueryClient } from '@tanstack/react-query'
-import { getTransacciones } from '@/lib/transacciones'
+import { getTransaccionesPorMes } from '@/lib/transacciones'
 import { getPresupuestos } from '@/lib/presupuestos'
 import { getMetas, diasRestantes } from '@/lib/metas'
 
@@ -72,10 +72,12 @@ export default function PanelChat({ pregunta = null }: Props) {
         const anio = ahora.getFullYear()
         const mesStr = `${MESES[mes - 1]} ${anio}`
 
-        const [transacciones, presupuestos, metas] = await Promise.all([
+        // solo las transacciones del mes actual, con la misma llave que usa
+        // useTransaccionesPorMes para compartir la cache con las demas paginas
+        const [delMes, presupuestos, metas] = await Promise.all([
           queryClient.fetchQuery({
-            queryKey: ['transacciones', userId!],
-            queryFn: () => getTransacciones(userId!),
+            queryKey: ['transacciones', userId!, mes, anio],
+            queryFn: () => getTransaccionesPorMes(userId!, mes, anio),
           }),
           queryClient.fetchQuery({
             queryKey: ['presupuestos', userId!, mes, anio],
@@ -86,10 +88,6 @@ export default function PanelChat({ pregunta = null }: Props) {
             queryFn: () => getMetas(userId!),
           }),
         ])
-
-        // filtra solo transacciones del mes actual
-        const prefijo = `${anio}-${String(mes).padStart(2, '0')}`
-        const delMes = transacciones.filter((t) => t.fechaISO.startsWith(prefijo))
 
         const ingresosMes = delMes.filter((t) => t.tipo === 'income').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
         const gastosMes   = delMes.filter((t) => t.tipo === 'expense').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)

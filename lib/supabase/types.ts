@@ -195,6 +195,15 @@ export interface Database {
           limite: number
         }[]
       }
+      // migracion 0008
+      resumen_saldo_total: {
+        Args: Record<string, never>
+        Returns: {
+          tipo: TipoTransaccion
+          moneda_origen: string
+          total: number
+        }[]
+      }
       reporte_comparativa_mensual: {
         Args: { p_meses?: number }
         Returns: {

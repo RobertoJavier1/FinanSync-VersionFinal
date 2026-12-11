@@ -38,6 +38,25 @@ export async function getComparativaMensual(meses: number): Promise<FilaComparat
   }))
 }
 
+export interface FilaSaldoTotal {
+  tipo: 'income' | 'expense'
+  monedaOrigen: string
+  total: number
+}
+
+// total de todo el historial por tipo y moneda (migracion 0008), para el saldo
+// total del Panel sin descargar todas las transacciones
+export async function getSaldoTotal(): Promise<FilaSaldoTotal[]> {
+  const { data, error } = await supabase.rpc('resumen_saldo_total')
+  if (error) throw error
+
+  return (data ?? []).map((row) => ({
+    tipo: row.tipo,
+    monedaOrigen: row.moneda_origen,
+    total: Number(row.total),
+  }))
+}
+
 export async function getPromedioCategoria(meses: number): Promise<FilaPromedioCategoria[]> {
   const { data, error } = await supabase.rpc('reporte_promedio_categoria', { p_meses: meses })
   if (error) throw error

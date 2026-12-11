@@ -15,7 +15,7 @@ import {
   Meta, COLORES_META, ICONOS_META, formatearFechaMeta, diasRestantes,
 } from '@/lib/metas'
 import { agregarTransaccion } from '@/lib/transacciones'
-import { useTransacciones } from '@/hooks/useTransacciones'
+import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useMetas } from '@/hooks/useMetas'
 import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
@@ -27,7 +27,10 @@ export default function MetasPage() {
   const { finanzas, formatear, convertir, convertirEntre } = useFinanzas()
   const confirmar = useConfirmar()
   const { data: metas = [], isLoading: loading } = useMetas(user?.id)
-  const { data: transactions = [] } = useTransacciones(user?.id)
+  // el saldo disponible para aportar es el del mes actual (no el que se ve en
+  // el selector de mes): solo hacen falta las transacciones de este mes
+  const [hoy] = useState(() => new Date())
+  const { data: transactions = [] } = useTransaccionesPorMes(user?.id, hoy.getMonth() + 1, hoy.getFullYear())
   const queryClient = useQueryClient()
   const [bannersCerrados, setBannersCerrados] = useState<Set<string>>(new Set())
 
@@ -50,22 +53,17 @@ export default function MetasPage() {
   const [contribucionMonto, setContribucionMonto] = useState('')
   const [errorContribucion, setErrorContribucion] = useState('')
 
-  const mesActual = useMemo(() => {
-    const now = new Date()
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  }, [])
-
   const ingresosMes = useMemo(() =>
     transactions
-      .filter((t) => t.tipo === 'income' && t.fechaISO?.startsWith(mesActual))
+      .filter((t) => t.tipo === 'income')
       .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactions, mesActual, convertir])
+    [transactions, convertir])
 
   const gastosMes = useMemo(() =>
     transactions
-      .filter((t) => t.tipo === 'expense' && t.fechaISO?.startsWith(mesActual))
+      .filter((t) => t.tipo === 'expense')
       .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactions, mesActual, convertir])
+    [transactions, convertir])
 
   const saldoDisponible = Math.max(0, ingresosMes - gastosMes)
 
