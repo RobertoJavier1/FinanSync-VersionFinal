@@ -11,14 +11,28 @@ import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { usePeriodo, MESES } from '@/context/PeriodoContext'
 import { useTransacciones, useTransaccionesPorMes } from '@/hooks/useTransacciones'
-import type { Transaccion } from '@/lib/transacciones'
+import { SIN_CATEGORIA, type Transaccion } from '@/lib/transacciones'
 import SelectorMes from '@/components/SelectorMes'
 
-// colores asignados por categoria para las graficas
+// colores de las 8 categorias que se crean al registrarse (handle_new_user en
+// 0001). los nombres tienen que coincidir exacto, acentos incluidos: antes
+// decia "Comida" y "Educacion" y esas categorias salian grises
 const PIE_COLORS: Record<string, string> = {
-  Vivienda: '#3b82f6', Comida: '#22c55e', Transporte: '#94a3b8',
-  Compras: '#ef4444', Entretenimiento: '#a855f7', Salario: '#f59e0b',
-  Freelance: '#f97316', Salud: '#06b6d4', Educacion: '#8b5cf6', Otros: '#64748b',
+  Vivienda: '#3b82f6', 'Alimentación': '#22c55e', Transporte: '#94a3b8',
+  Entretenimiento: '#a855f7', Salud: '#06b6d4', 'Educación': '#8b5cf6',
+  Ropa: '#ef4444', Ahorro: '#f59e0b',
+}
+
+// las categorias que agrega el usuario toman un color de esta lista segun su
+// nombre, para que dos categorias propias no salgan del mismo gris
+const COLORES_EXTRA = ['#f97316', '#ec4899', '#14b8a6', '#84cc16', '#6366f1', '#eab308']
+
+function colorCategoria(nombre: string): string {
+  if (PIE_COLORS[nombre]) return PIE_COLORS[nombre]
+  if (nombre === SIN_CATEGORIA) return '#64748b'
+  let suma = 0
+  for (const letra of nombre) suma += letra.charCodeAt(0)
+  return COLORES_EXTRA[suma % COLORES_EXTRA.length]
 }
 
 // agrupa transacciones por mes para los ultimos 6 meses con conversion de moneda
@@ -49,7 +63,7 @@ function buildCategoryData(transactions: Transaccion[], tipo: 'income' | 'expens
     .map(([name, value]) => ({
       name,
       value: Math.round((value / total) * 100),
-      color: PIE_COLORS[name] || '#64748b',
+      color: colorCategoria(name),
     }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 5)

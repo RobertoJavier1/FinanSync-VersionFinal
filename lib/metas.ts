@@ -1,6 +1,7 @@
 // Acceso a la tabla `metas` en Supabase.
 // Migrado desde la colección `metas` de Firestore (Firebase); la interfaz pública no cambia.
 import { supabase } from './supabase/client'
+import type { NombreIcono } from './iconos'
 
 export interface Meta {
   id: string
@@ -10,7 +11,7 @@ export interface Meta {
   actual: number        // monto ahorrado hasta ahora
   fechaLimite: string   // "YYYY-MM-DD" para input date
   colorHex: string
-  icono: string
+  icono: string         // nombre de lib/iconos.ts, o un emoji en metas creadas antes
   // no es una columna: se calcula con actual >= objetivo al leer las metas
   completada: boolean
   monedaOrigen: string  // moneda activa del usuario al crear la meta
@@ -22,7 +23,11 @@ export const COLORES_META = [
   '#ef4444', '#06b6d4', '#f97316', '#ec4899',
 ]
 
-export const ICONOS_META = ['🐷','🏠','✈️','🚗','🎓','💻','💍','🏖️','🎯','⭐']
+// orden en que se ofrecen los iconos de lib/iconos.ts; el primero es el de por defecto
+export const ICONOS_META: readonly NombreIcono[] = [
+  'ahorro', 'casa', 'viaje', 'auto', 'educacion', 'tecnologia', 'regalo', 'meta',
+  'estrella', 'salud', 'compras', 'ropa', 'entretenimiento', 'comida', 'servicios', 'general',
+]
 
 export async function getMetas(uid: string): Promise<Meta[]> {
   const { data, error } = await supabase

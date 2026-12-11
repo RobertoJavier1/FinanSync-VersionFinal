@@ -16,7 +16,8 @@ import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useQueryClient } from '@tanstack/react-query'
 import SelectorMes from '@/components/SelectorMes'
-import SelectorEmoji from '@/components/SelectorEmoji'
+import SelectorIcono from '@/components/SelectorIcono'
+import Icono from '@/components/Icono'
 
 export default function PresupuestoPage() {
   const { user } = useAuth()
@@ -237,14 +238,20 @@ export default function PresupuestoPage() {
             return (
               <div key={budget.id} className="bg-white dark:bg-slate-800 rounded-xl p-5 border-l-4" style={{ borderLeftColor: budget.colorHex }}>
                 <div className="flex justify-between items-start mb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-base">{budget.icono}</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{budget.categoria}</span>
+                  <div className="flex items-center gap-3">
+                    {/* icono del color del presupuesto sobre un fondo tenue del mismo color (33 = 20% de opacidad) */}
+                    <div
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-lg flex-shrink-0"
+                      style={{ backgroundColor: `${budget.colorHex}33` }}
+                    >
+                      <Icono valor={budget.icono} className="w-5 h-5" color={budget.colorHex} />
                     </div>
-                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5 ml-6">
-                      {formatear(spent)} / {formatear(budget.limiteMonthly, budget.monedaOrigen)}
-                    </p>
+                    <div>
+                      <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{budget.categoria}</span>
+                      <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
+                        {formatear(spent)} / {formatear(budget.limiteMonthly, budget.monedaOrigen)}
+                      </p>
+                    </div>
                   </div>
                   <button
                     onClick={() => handleEliminar(budget)}
@@ -382,7 +389,7 @@ export default function PresupuestoPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Ícono</label>
-                <SelectorEmoji sugerencias={ICONOS_PRESUPUESTO} valor={newIcono} onChange={setNewIcono} />
+                <SelectorIcono opciones={ICONOS_PRESUPUESTO} valor={newIcono} color={newColor} onChange={setNewIcono} />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Color</label>
