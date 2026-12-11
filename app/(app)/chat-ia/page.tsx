@@ -174,7 +174,8 @@ export default function ChatIAPage() {
         body: JSON.stringify({ messages: updated, contexto }),
       })
       const data = await res.json()
-      const reply = data.reply ?? 'Lo siento, ocurrió un error. Intenta de nuevo.'
+      // data.error trae el motivo cuando la ruta falla (limite diario, respuesta vacia)
+      const reply = data.reply ?? data.error ?? 'Lo siento, ocurrió un error. Intenta de nuevo.'
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }])
     } catch {
       setMessages((prev) => [
