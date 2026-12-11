@@ -10,7 +10,6 @@ import {
   Target,
   BarChart3,
   Sparkles,
-  MessageSquare,
   Settings,
   LogOut,
   DollarSign,
@@ -27,8 +26,8 @@ const navItems = [
   { href: '/presupuesto',     label: 'Presupuesto',    icon: Wallet },
   { href: '/metas',           label: 'Metas',          icon: Target },
   { href: '/reportes',        label: 'Reportes',       icon: BarChart3 },
-  { href: '/perspectivas-ia', label: 'Perspectivas IA',icon: Sparkles },
-  { href: '/chat-ia',         label: 'Chat IA',        icon: MessageSquare },
+  // perspectivas y chat viven juntos en la pagina Asistente
+  { href: '/asistente',       label: 'Asistente IA',   icon: Sparkles },
   // configuracion va dentro del menu principal: al fondo del drawer quedaba
   // debajo de la barra del navegador en el telefono y no se podia tocar
   { href: '/configuracion',   label: 'Configuración',  icon: Settings },

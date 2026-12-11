@@ -51,7 +51,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    // recibe los datos financieros del mes enviados desde perspectivas-ia/page.tsx
+    // recibe los datos financieros del mes enviados desde components/asistente/PanelPerspectivas.tsx
     const { ingresos, gastos, categorias, presupuestos, metas, moneda = 'GTQ' } = await req.json()
 
     // construye la seccion de presupuestos solo si hay datos, para no confundir a gemini con texto vacio

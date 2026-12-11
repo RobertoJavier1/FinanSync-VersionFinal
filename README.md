@@ -170,8 +170,7 @@ npm start
 | **Presupuesto** | `/presupuesto` | Presupuestos por categoría y mes con progreso real; crear categorías desde el modal; cualquier emoji como ícono |
 | **Metas** | `/metas` | Metas de ahorro con aportes, fecha límite y cualquier emoji como ícono |
 | **Reportes** | `/reportes` | Comparativa mensual/anual y promedio por categoría; exportación a PDF |
-| **Perspectivas IA** | `/perspectivas-ia` | Health Score, tendencias, comparativa por categorías y análisis con Gemini |
-| **Chat IA** | `/chat-ia` | Asesor financiero conversacional con los datos reales del mes |
+| **Asistente IA** | `/asistente` | Dos pestañas: Perspectivas (Health Score, tendencias, comparativa por categorías y análisis con Gemini) y Chat (asesor conversacional con los datos reales del mes). Cada perspectiva se puede llevar al chat. `/perspectivas-ia` y `/chat-ia` redirigen aquí |
 | **Configuración** | `/configuracion` | Perfil, moneda, categorías, notificaciones (incluido el estado de cuenta por correo), modo oscuro, eliminar cuenta |
 
 Todas las acciones de borrado (transacciones, presupuestos, metas, categorías y la cuenta) piden confirmación en un modal propio (`context/ConfirmContext.tsx`).
@@ -196,8 +195,9 @@ FinanSync-v2/
 │   │   ├── presupuesto/page.tsx
 │   │   ├── metas/page.tsx
 │   │   ├── reportes/page.tsx
-│   │   ├── perspectivas-ia/page.tsx
-│   │   ├── chat-ia/page.tsx
+│   │   ├── asistente/page.tsx        # Asistente IA: pestañas Perspectivas y Chat
+│   │   ├── perspectivas-ia/page.tsx  # redirige a /asistente
+│   │   ├── chat-ia/page.tsx          # redirige a /asistente?tab=chat
 │   │   └── configuracion/page.tsx
 │   └── api/
 │       ├── chat/route.ts             # Chat IA (Gemini)
