@@ -337,7 +337,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* banner de ia con enlace a la pagina de perspectivas */}
+      {/* banner de ia con enlace al asistente (pestaña de perspectivas) */}
       <div className="bg-blue-600 rounded-xl p-5 flex items-start gap-4">
         <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center flex-shrink-0 text-lg">
           🤖
@@ -345,11 +345,11 @@ export default function DashboardPage() {
         <div className="flex-1">
           <h3 className="text-white font-semibold text-sm">Perspectiva Financiera IA</h3>
           <p className="text-blue-100 text-xs mt-1 leading-relaxed">
-            Ve a Perspectivas IA para obtener un análisis personalizado de tus finanzas con inteligencia artificial.
+            Abre el Asistente IA para ver un análisis personalizado de tus finanzas y preguntarle lo que quieras.
           </p>
-          <Link href="/perspectivas-ia">
+          <Link href="/asistente">
             <button className="mt-3 bg-white text-blue-600 text-xs font-semibold px-4 py-1.5 rounded-lg hover:bg-blue-50 transition-colors">
-              Ver Todas las Perspectivas
+              Abrir Asistente
             </button>
           </Link>
         </div>
