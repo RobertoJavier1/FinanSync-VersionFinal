@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { consumirUsoIA } from '@/lib/limites-ia'
 import { leerTextoFactura } from '@/lib/vision'
 import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
 import { MENSAJE_IMAGEN_GRANDE, peticionDemasiadoGrande, validarImagenFactura } from '@/lib/validar-imagen'
@@ -47,6 +48,13 @@ export async function POST(req: Request) {
     const errorImagen = validarImagenFactura(imagen)
     if (errorImagen || !(imagen instanceof File)) {
       return NextResponse.json({ error: errorImagen ?? 'No se recibió ninguna imagen' }, { status: 400 })
+    }
+
+    // 10 facturas por dia: se cuenta despues de validar la imagen (una imagen
+    // rechazada no gasta cupo) y antes de llamar a Vision y a Vertex
+    const limiteAlcanzado = await consumirUsoIA(supabase, 'factura')
+    if (limiteAlcanzado) {
+      return NextResponse.json({ error: limiteAlcanzado }, { status: 429 })
     }
 
     let categorias: string[] = []

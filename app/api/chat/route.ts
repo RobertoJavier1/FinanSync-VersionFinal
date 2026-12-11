@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { consumirUsoIA } from '@/lib/limites-ia'
 import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
 
 // se llama por Vertex AI y no por la API key de AI Studio: la autenticacion es
@@ -88,6 +89,12 @@ export async function POST(req: Request) {
 
     const { messages, contexto }: { messages: Message[]; contexto: ContextoFinanciero | null } =
       await req.json()
+
+    // 20 mensajes por dia: se cuenta antes de llamar a Vertex
+    const limiteAlcanzado = await consumirUsoIA(supabase, 'chat')
+    if (limiteAlcanzado) {
+      return NextResponse.json({ error: limiteAlcanzado }, { status: 429 })
+    }
 
     // gemini usa 'model' en lugar de 'assistant' para identificar sus propios mensajes
     const contents = messages.map((msg) => ({

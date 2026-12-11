@@ -168,12 +168,32 @@ export interface Database {
         }
         Relationships: []
       }
+      // migracion 0007; solo se escribe con la funcion consumir_uso_ia
+      uso_ia: {
+        Row: {
+          id_usuario: string
+          fecha: string
+          tipo: 'chat' | 'factura'
+          cantidad: number
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
       eliminar_mi_cuenta: {
         Args: Record<string, never>
         Returns: undefined
+      }
+      consumir_uso_ia: {
+        Args: { p_tipo: string }
+        Returns: {
+          permitido: boolean
+          usados: number
+          limite: number
+        }[]
       }
       reporte_comparativa_mensual: {
         Args: { p_meses?: number }
