@@ -22,7 +22,9 @@ import Icono from '@/components/Icono'
 export default function PresupuestoPage() {
   const { user } = useAuth()
   const { notif } = useNotif()
-  const { finanzas, formatear, convertir, guardar } = useFinanzas()
+  // finanzasLoaded: hasta que es true, finanzas tiene los valores por defecto
+  // (GTQ y las categorias iniciales), no los del usuario. no se guarda nada antes
+  const { finanzas, finanzasLoaded, formatear, convertir, guardar } = useFinanzas()
   const confirmar = useConfirmar()
   const { mes, anio, mesNombre } = usePeriodo()
 
@@ -102,6 +104,10 @@ export default function PresupuestoPage() {
 
   async function handleCrear() {
     if (!user) return
+    if (!finanzasLoaded) {
+      setError('Espera a que carguen tus preferencias e intenta de nuevo')
+      return
+    }
     if (!newCategoria || !newLimite) {
       setError('Completa todos los campos')
       return
@@ -338,7 +344,7 @@ export default function PresupuestoPage() {
                     <button
                       type="button"
                       onClick={handleAgregarCategoria}
-                      disabled={agregandoCategoria || !nuevaCategoriaInput.trim()}
+                      disabled={agregandoCategoria || !finanzasLoaded || !nuevaCategoriaInput.trim()}
                       className="shrink-0 text-xs font-medium text-green-600 dark:text-green-400 underline disabled:opacity-50"
                     >
                       {agregandoCategoria ? 'Agregando...' : 'Agregar'}
@@ -417,7 +423,7 @@ export default function PresupuestoPage() {
                 </button>
                 <button
                   onClick={handleCrear}
-                  disabled={saving}
+                  disabled={saving || !finanzasLoaded}
                   className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white rounded-lg font-medium transition-colors text-sm"
                 >
                   {saving ? 'Creando...' : 'Crear Presupuesto'}
