@@ -4,7 +4,12 @@
 // páginas no cambien, pero en la base es una llave foránea a `categorias`. La
 // traducción entre nombre e id se hace aquí.
 import { supabase } from './supabase/client'
+import type { Database } from './supabase/types'
 import { getCategorias, asegurarCategoria } from './categorias'
+
+// una fila de la tabla tal como la devuelve Supabase (snake_case, fecha
+// "YYYY-MM-DD"); mapearFilas la convierte en la interfaz Transaccion de la UI
+type FilaTransaccion = Database['public']['Tables']['transacciones']['Row']
 
 // una transacción cuya categoría fue borrada conserva su historial pero se
 // queda sin clasificar (ON DELETE SET NULL en el schema)
@@ -24,7 +29,7 @@ export interface Transaccion {
 }
 
 // une las filas de la tabla con los nombres de categoria ya resueltos
-function mapearFilas(filas: any[], nombrePorId: Map<string, string>): Transaccion[] {
+function mapearFilas(filas: FilaTransaccion[], nombrePorId: Map<string, string>): Transaccion[] {
   return filas.map((row) => ({
     id: row.id_transaccion,
     uid: row.id_usuario,

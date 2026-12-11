@@ -151,7 +151,7 @@ export default function ChatIAPage() {
     }
 
     cargarContexto()
-  }, [userId, convertir, finanzas.moneda])
+  }, [userId, nombreUsuario, queryClient, convertir, finanzas.moneda])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
