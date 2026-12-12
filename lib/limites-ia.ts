@@ -1,19 +1,22 @@
-// Límites diarios de IA por usuario (20 mensajes de chat, 10 facturas).
+// Límites diarios de IA por usuario (20 mensajes de chat, 10 facturas,
+// 5 análisis de Perspectivas).
 //
-// El conteo y los límites viven en Supabase (supabase/migrations/0007): la
+// El conteo y los límites viven en Supabase (supabase/migrations/0007 y 0009): la
 // función consumir_uso_ia suma 1 al contador de hoy solo si queda cupo, en una
 // sola operación. Las rutas la llaman justo antes de Vision o Vertex y, si no
 // hay cupo, responden 429 sin llamar a Google.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './supabase/types'
 
-export type TipoUsoIA = 'chat' | 'factura'
+export type TipoUsoIA = 'chat' | 'factura' | 'perspectivas'
 
 const MENSAJES: Record<TipoUsoIA, (limite: number) => string> = {
   chat: (limite) =>
     `Llegaste al límite de ${limite} mensajes del asistente por hoy. Se reinicia a medianoche.`,
   factura: (limite) =>
     `Llegaste al límite de ${limite} facturas analizadas por hoy (se reinicia a medianoche)`,
+  perspectivas: (limite) =>
+    `Ya usaste tus ${limite} análisis de hoy. Mañana puedes generar uno nuevo.`,
 }
 
 /**

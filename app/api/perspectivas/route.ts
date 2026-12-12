@@ -1,42 +1,22 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
+import { consumirUsoIA } from '@/lib/limites-ia'
+import { huellaPerspectivas, validarPerspectivas } from '@/lib/perspectivas'
+import type { Json } from '@/lib/supabase/types'
 
-const TIPOS_PERSPECTIVA = ['alerta', 'positivo', 'sugerencia'] as const
-
-interface Perspectiva {
-  titulo: string
-  descripcion: string
-  tipo: (typeof TIPOS_PERSPECTIVA)[number]
-  ahorro?: number
-}
-
-// el modelo no siempre respeta el formato pedido: se aceptan solo las
-// perspectivas con titulo, descripcion y un tipo valido, y "ahorro" solo si es
-// un numero positivo
-function validarPerspectivas(valor: unknown): Perspectiva[] | null {
-  const lista = (valor as { perspectivas?: unknown } | null)?.perspectivas
-  if (!Array.isArray(lista)) return null
-
-  const validas: Perspectiva[] = []
-  for (const item of lista) {
-    const p = item as Partial<Record<keyof Perspectiva, unknown>> | null
-    if (
-      !p ||
-      typeof p.titulo !== 'string' || !p.titulo.trim() ||
-      typeof p.descripcion !== 'string' || !p.descripcion.trim() ||
-      !TIPOS_PERSPECTIVA.includes(p.tipo as Perspectiva['tipo'])
-    ) continue
-
-    validas.push({
-      titulo: p.titulo,
-      descripcion: p.descripcion,
-      tipo: p.tipo as Perspectiva['tipo'],
-      ...(typeof p.ahorro === 'number' && Number.isFinite(p.ahorro) && p.ahorro > 0 ? { ahorro: p.ahorro } : {}),
-    })
-  }
-  return validas.length > 0 ? validas : null
-}
+// Respuesta de la ruta:
+//   perspectivas     las 5 tarjetas
+//   generadoEn       cuando se genero ese analisis (ISO)
+//   guardado         true si se devolvio el ultimo guardado en vez de uno nuevo
+//   limiteAlcanzado  mensaje si ya no quedan analisis hoy (se devuelve el guardado)
+//
+// Flujo:
+//   1. si los datos son los mismos del ultimo analisis guardado y no se pidio
+//      regenerar, se devuelve el guardado: no llama a Vertex ni gasta cupo
+//   2. si no, se gasta 1 de los 5 analisis del dia (migracion 0009)
+//   3. sin cupo, se devuelve el ultimo guardado con el aviso; si no hay ninguno, 429
+//   4. con cupo, se genera uno nuevo con Vertex y se guarda
 
 // se llama por Vertex AI y no por la API key de AI Studio: la autenticacion es
 // con la cuenta de servicio finansync-runtime, controlada por IAM
@@ -51,8 +31,46 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    // recibe los datos financieros del mes enviados desde components/asistente/PanelPerspectivas.tsx
-    const { ingresos, gastos, categorias, presupuestos, metas, moneda = 'GTQ' } = await req.json()
+    // recibe los datos financieros del mes enviados desde components/asistente/PanelPerspectivas.tsx;
+    // forzar = true cuando el usuario le da "Regenerar"
+    const cuerpo = await req.json()
+    const ingresos: number = Number(cuerpo.ingresos) || 0
+    const gastos: number = Number(cuerpo.gastos) || 0
+    const categorias: string[] = Array.isArray(cuerpo.categorias) ? cuerpo.categorias : []
+    const presupuestos = Array.isArray(cuerpo.presupuestos) ? cuerpo.presupuestos : []
+    const metas = Array.isArray(cuerpo.metas) ? cuerpo.metas : []
+    const moneda: string = typeof cuerpo.moneda === 'string' ? cuerpo.moneda : 'GTQ'
+    const forzar = cuerpo.forzar === true
+
+    const huella = huellaPerspectivas({ ingresos, gastos, categorias, presupuestos, metas, moneda })
+
+    const { data: guardada, error: errorGuardada } = await supabase
+      .from('perspectivas_guardadas')
+      .select('huella, perspectivas, generado_en')
+      .eq('id_usuario', user.id)
+      .maybeSingle()
+    // si la tabla no existe todavia (migracion 0009 sin aplicar) se sigue como antes
+    if (errorGuardada) console.error('No se pudo leer el ultimo analisis guardado:', errorGuardada.message)
+    const perspectivasGuardadas = guardada ? validarPerspectivas(guardada.perspectivas) : null
+
+    // 1. mismos datos que el ultimo analisis: se reutiliza
+    if (perspectivasGuardadas && guardada?.huella === huella && !forzar) {
+      return NextResponse.json({ perspectivas: perspectivasGuardadas, generadoEn: guardada.generado_en, guardado: true })
+    }
+
+    // 2 y 3. hace falta uno nuevo: se gasta cupo antes de llamar a Vertex
+    const limiteAlcanzado = await consumirUsoIA(supabase, 'perspectivas')
+    if (limiteAlcanzado) {
+      if (perspectivasGuardadas && guardada) {
+        return NextResponse.json({
+          perspectivas: perspectivasGuardadas,
+          generadoEn: guardada.generado_en,
+          guardado: true,
+          limiteAlcanzado,
+        })
+      }
+      return NextResponse.json({ error: limiteAlcanzado }, { status: 429 })
+    }
 
     // construye la seccion de presupuestos solo si hay datos, para no confundir a gemini con texto vacio
     const seccionPresupuestos = presupuestos?.length > 0
@@ -130,7 +148,15 @@ Responde ÚNICAMENTE con este JSON, sin texto adicional:
       return NextResponse.json({ error: 'No se pudieron generar las perspectivas, intenta de nuevo' }, { status: 502 })
     }
 
-    return NextResponse.json({ perspectivas })
+    // 4. se guarda como el ultimo analisis. si falla no se pierde la respuesta:
+    // solo se generara otro la proxima vez
+    const generadoEn = new Date().toISOString()
+    const { error: errorGuardar } = await supabase
+      .from('perspectivas_guardadas')
+      .upsert({ id_usuario: user.id, huella, perspectivas: perspectivas as unknown as Json, generado_en: generadoEn })
+    if (errorGuardar) console.error('No se pudo guardar el analisis:', errorGuardar.message)
+
+    return NextResponse.json({ perspectivas, generadoEn, guardado: false })
   } catch (error) {
     console.error('Error llamando a Vertex AI:', error)
     return NextResponse.json({ error: 'Error al generar perspectivas' }, { status: 500 })

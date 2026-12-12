@@ -5,7 +5,7 @@
 // /perspectivas-ia; cada tarjeta ahora puede abrir el chat con una pregunta
 // sobre esa recomendación.
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -37,6 +37,30 @@ interface Perspectiva {
   descripcion: string
   tipo: 'alerta' | 'positivo' | 'sugerencia'
   ahorro?: number
+}
+
+// lo que devuelve /api/perspectivas (ver la ruta)
+interface RespuestaPerspectivas {
+  perspectivas: Perspectiva[]
+  generadoEn?: string
+  guardado?: boolean
+  limiteAlcanzado?: string
+}
+
+async function pedirPerspectivas(payload: object, forzar: boolean): Promise<RespuestaPerspectivas> {
+  const res = await fetch('/api/perspectivas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, forzar }),
+  })
+  const data = await res.json()
+  if (data.error) throw new Error(data.error)
+  return data as RespuestaPerspectivas
+}
+
+// "11 dic, 14:32"
+function formatearGenerado(iso: string): string {
+  return new Date(iso).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 // simbolo de cada moneda para mostrar el ahorro sugerido en las perspectivas
@@ -161,31 +185,34 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
     moneda: finanzas.moneda,
   }), [ingresosMes, gastosMes, categoriasMes, presupuestosConGasto, metasResumen, finanzas.moneda])
 
-  // la query solo se re-ejecuta cuando cambia la huella de payloadIA; mientras los datos sean
-  // los mismos, react-query reusa el resultado ya generado en vez de volver a llamar a gemini
+  // la query se vuelve a pedir cuando cambian los datos (la llave incluye el
+  // payload). el servidor guarda el ultimo analisis: si los datos son los mismos
+  // lo devuelve sin llamar a gemini, asi que recargar la pagina no gasta cupo
+  const queryClient = useQueryClient()
+  const llavePerspectivas = ['perspectivas', user?.id, JSON.stringify(payloadIA)]
   const {
-    data: perspectivas = [],
-    isFetching: loadingIA,
-    isError: hayErrorIA,
-    refetch: cargarPerspectivas,
+    data: respuesta,
+    isFetching: cargandoQuery,
+    error: errorQuery,
   } = useQuery({
-    queryKey: ['perspectivas', user?.id, JSON.stringify(payloadIA)],
-    queryFn: async () => {
-      const res = await fetch('/api/perspectivas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadIA),
-      })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
-      return data.perspectivas as Perspectiva[]
-    },
+    queryKey: llavePerspectivas,
+    queryFn: () => pedirPerspectivas(payloadIA, false),
     enabled: !cargando && !sinDatos && notifLoaded && notif.ia,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
   })
-  const errorIA = hayErrorIA ? 'No se pudieron cargar las perspectivas. Intenta de nuevo.' : ''
+
+  // "Regenerar" pide uno nuevo aunque los datos no cambiaron (gasta 1 de los 5 del dia)
+  const regenerar = useMutation({
+    mutationFn: () => pedirPerspectivas(payloadIA, true),
+    onSuccess: (data) => queryClient.setQueryData(llavePerspectivas, data),
+  })
+
+  const perspectivas = respuesta?.perspectivas ?? []
+  const loadingIA = cargandoQuery || regenerar.isPending
+  const errorIA = regenerar.error?.message ?? errorQuery?.message ?? ''
+  const limiteAlcanzado = respuesta?.limiteAlcanzado
 
   // porcentaje de variacion entre el primer y ultimo mes del grafico de tendencia
   const variacionGastos = useMemo(() => {
@@ -301,8 +328,9 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
             <h2 className="font-semibold text-slate-800 dark:text-slate-100">Perspectivas Personalizadas</h2>
             {notif.ia && (
               <button
-                onClick={() => cargarPerspectivas()}
-                disabled={loadingIA || cargando}
+                onClick={() => regenerar.mutate()}
+                disabled={loadingIA || cargando || !!limiteAlcanzado}
+                title={limiteAlcanzado ? 'Ya usaste tus análisis de hoy' : 'Generar un análisis nuevo'}
                 className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-3 h-3 ${loadingIA ? 'animate-spin' : ''}`} />
@@ -350,7 +378,20 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
                   {errorIA}
                 </div>
               )}
+
+              {/* sin cupo: se sigue viendo el ultimo analisis, con el aviso */}
+              {limiteAlcanzado && !loadingIA && (
+                <div className="bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-xl p-3 mb-3 text-center">
+                  {limiteAlcanzado}
+                </div>
+              )}
             </>
+          )}
+
+          {notif.ia && !loadingIA && respuesta?.generadoEn && perspectivas.length > 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500 mb-2">
+              Análisis del {formatearGenerado(respuesta.generadoEn)}
+            </p>
           )}
 
           {notif.ia && !loadingIA && perspectivas.length > 0 && (
