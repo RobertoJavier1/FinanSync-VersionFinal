@@ -133,6 +133,7 @@ Las migraciones nuevas se prueban primero en `finansync-dev` y solo después se 
    - `0005_permisos_roles.sql` — permisos de tabla para el rol `authenticated`. Según cómo se cree el proyecto, Supabase puede no darlos solo; sin ellos la app no puede leer las tablas aunque RLS lo permita.
    - `0006_quitar_usuarios_categorias.sql` — quita la columna duplicada `usuarios.categorias` y los dos triggers que la mantenían.
    - `0007_limites_ia.sql` — tabla `uso_ia` y función `consumir_uso_ia`: límite diario por usuario de 20 mensajes del Chat IA y 10 facturas analizadas (día de Guatemala).
+   - `0008_resumen_saldo_total.sql` — función `resumen_saldo_total`: total de ingresos y gastos de todo el historial por moneda, para el Saldo Total del Panel sin descargar todas las transacciones.
 2. **Authentication → Providers → Email** ✅ (en `finansync-dev` conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
 3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console. Cada proyecto tiene su propio cliente OAuth (`FinanSyncWeb` para producción, `FinanSync Dev` para desarrollo), con el callback de su proyecto como URI de redireccionamiento.
 4. **Authentication → URL Configuration → Redirect URLs**, agregar:

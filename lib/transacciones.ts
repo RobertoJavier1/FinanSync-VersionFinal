@@ -45,26 +45,9 @@ function mapearFilas(filas: FilaTransaccion[], nombrePorId: Map<string, string>)
   }))
 }
 
-export async function getTransacciones(uid: string): Promise<Transaccion[]> {
-  // dos consultas en paralelo en lugar de un join: la lista de categorías es
-  // corta y así el tipado se mantiene simple
-  const [respuesta, categorias] = await Promise.all([
-    supabase
-      .from('transacciones')
-      .select('*')
-      // el filtro es redundante con RLS, pero deja que la consulta use el
-      // índice (id_usuario, fecha desc)
-      .eq('id_usuario', uid)
-      .order('fecha', { ascending: false }),
-    getCategorias(uid),
-  ])
-
-  if (respuesta.error) throw respuesta.error
-
-  const nombrePorId = new Map(categorias.map((c) => [c.id, c.nombre]))
-  return mapearFilas(respuesta.data ?? [], nombrePorId)
-}
-
+// No hay función que traiga el historial completo: crece sin límite. Las
+// pantallas piden un mes a la vez, y los totales (saldo, gráficas) llegan ya
+// sumados desde Postgres (lib/reportes.ts).
 export async function getTransaccionesPorMes(
   uid: string,
   mes: number,   // 1-12

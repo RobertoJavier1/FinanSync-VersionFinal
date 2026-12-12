@@ -10,8 +10,9 @@ import { TrendingUp, TrendingDown, Plus, ArrowUpRight, ArrowDownLeft } from 'luc
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { usePeriodo, MESES } from '@/context/PeriodoContext'
-import { useTransacciones, useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { useSaldoTotal, useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { SIN_CATEGORIA, type Transaccion } from '@/lib/transacciones'
+import { serieMensual, sumarPorTipo } from '@/lib/resumenes'
 import SelectorMes from '@/components/SelectorMes'
 
 // colores de las 8 categorias que se crean al registrarse (handle_new_user en
@@ -33,21 +34,6 @@ function colorCategoria(nombre: string): string {
   let suma = 0
   for (const letra of nombre) suma += letra.charCodeAt(0)
   return COLORES_EXTRA[suma % COLORES_EXTRA.length]
-}
-
-// agrupa transacciones por mes para los ultimos 6 meses con conversion de moneda
-function buildMonthlyData(transactions: Transaccion[], convertir: (monto: number, monedaOrigen: string) => number) {
-  const now = new Date()
-  return Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1)
-    const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const inMonth = transactions.filter((t) => t.fechaISO?.startsWith(monthStr))
-    return {
-      mes: MESES[d.getMonth()],
-      ingresos: inMonth.filter((t) => t.tipo === 'income').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-      gastos: inMonth.filter((t) => t.tipo === 'expense').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    }
-  })
 }
 
 // calcula el porcentaje de cada categoria sobre el total de gastos
@@ -75,8 +61,10 @@ export default function DashboardPage() {
 
   const { mes, anio, mesNombre, esMesActual } = usePeriodo()
 
-  // historial completo: solo lo usan el Saldo Total y la grafica de 6 meses
-  const { data: historial = [] } = useTransacciones(user?.id)
+  // Saldo Total y grafica de 6 meses: llegan ya sumados por tipo y moneda desde
+  // Postgres, sin descargar el historial completo
+  const { data: filasSaldo = [] } = useSaldoTotal(user?.id)
+  const { data: filasPorMes = [] } = useTotalesPorMes(user?.id, 6)
   // transacciones del mes que se esta viendo: tarjetas, pie charts y ultimos movimientos
   const { data: transactionsMes = [], isLoading: loading } = useTransaccionesPorMes(user?.id, mes, anio)
 
@@ -96,12 +84,18 @@ export default function DashboardPage() {
   const saldoMes = ingresosMes - gastosMes
 
   // saldo = suma de todos los ingresos menos todos los gastos historicos
-  const saldoTotal = useMemo(() =>
-    historial.filter((t) => t.tipo === 'income').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0) -
-    historial.filter((t) => t.tipo === 'expense').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [historial, convertir])
+  const saldoTotal = useMemo(() => {
+    const { ingresos, gastos } = sumarPorTipo(filasSaldo, convertir)
+    return ingresos - gastos
+  }, [filasSaldo, convertir])
 
-  const monthlyData   = useMemo(() => buildMonthlyData(historial, convertir), [historial, convertir])
+  const monthlyData   = useMemo(() =>
+    serieMensual(filasPorMes, convertir, new Date()).map((p) => ({
+      mes: MESES[p.mes - 1],
+      ingresos: p.ingresos,
+      gastos: p.gastos,
+    })),
+    [filasPorMes, convertir])
   const gastoData     = useMemo(() => buildCategoryData(transactionsMes, 'expense', convertir), [transactionsMes, convertir])
   const ingresoData   = useMemo(() => buildCategoryData(transactionsMes, 'income', convertir), [transactionsMes, convertir])
 
