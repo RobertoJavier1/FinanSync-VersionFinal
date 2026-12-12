@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { Search, Trash2, Plus, ArrowUpRight, ArrowDownRight, Receipt, X } from 'lucide-react'
+import { Search, Trash2, Plus, ArrowUpRight, ArrowDownRight, Receipt, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { useConfirmar } from '@/context/ConfirmContext'
@@ -11,6 +11,9 @@ import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useQueryClient } from '@tanstack/react-query'
 import { eliminarTransaccion, obtenerUrlFactura, Transaccion } from '@/lib/transacciones'
 import SelectorMes from '@/components/SelectorMes'
+import {
+  agruparPorDia, mensajeDiaSinTransacciones, paginar, rangoMes,
+} from '@/lib/lista-transacciones'
 
 export default function TransaccionesPage() {
   const { user } = useAuth()
@@ -22,9 +25,38 @@ export default function TransaccionesPage() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
+  const [diaFilter, setDiaFilter] = useState('') // "YYYY-MM-DD" o '' para todos los dias
   const [cargandoFacturaId, setCargandoFacturaId] = useState<string | null>(null)
   const [facturaUrl, setFacturaUrl] = useState<string | null>(null)
   const [errorFactura, setErrorFactura] = useState('')
+  const inicioListaRef = useRef<HTMLDivElement>(null)
+
+  // estos reinicios se ajustan durante el render, sin useEffect (patron de
+  // React para "reiniciar estado cuando cambia un valor")
+
+  // el dia elegido es de un mes: al cambiar de mes se quita el filtro de dia
+  const claveMesActual = `${mes}|${anio}`
+  const [claveMes, setClaveMes] = useState(claveMesActual)
+  if (claveMes !== claveMesActual) {
+    setClaveMes(claveMesActual)
+    setDiaFilter('')
+  }
+
+  // cualquier cambio en la busqueda, un filtro o el mes regresa a la pagina 1,
+  // tambien al quitar un filtro
+  const claveFiltros = `${search}|${typeFilter}|${categoryFilter}|${diaFilter}|${mes}|${anio}`
+  const [paginaPedida, setPaginaPedida] = useState(1)
+  const [claveAnterior, setClaveAnterior] = useState(claveFiltros)
+  if (claveAnterior !== claveFiltros) {
+    setClaveAnterior(claveFiltros)
+    setPaginaPedida(1)
+  }
+
+  function irAPagina(pagina: number) {
+    setPaginaPedida(pagina)
+    // en el telefono la lista es larga: se sube al inicio para no quedar al fondo
+    inicioListaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   // elimina en la base de datos y le avisa al cache que ese usuario debe refrescar sus transacciones.
   // el prefijo ['transacciones', user.id] invalida tambien la version por mes (['transacciones', user.id, mes, anio])
@@ -54,13 +86,22 @@ export default function TransaccionesPage() {
     }
   }
 
-  // aplica los tres filtros en simultaneo sobre la lista cargada desde Supabase
+  // aplica los cuatro filtros en simultaneo sobre la lista cargada desde Supabase
   const filtered = transactions.filter((t) => {
     const matchSearch = t.descripcion.toLowerCase().includes(search.toLowerCase())
     const matchType = typeFilter === 'all' || t.tipo === typeFilter
     const matchCategory = categoryFilter === 'all' || t.categoria.toLowerCase() === categoryFilter.toLowerCase()
-    return matchSearch && matchType && matchCategory
+    const matchDia = !diaFilter || t.fechaISO === diaFilter
+    return matchSearch && matchType && matchCategory && matchDia
   })
+
+  // el calendario del filtro de dia solo deja elegir dias del mes seleccionado
+  const rango = rangoMes(mes, anio)
+  const diaSinTransacciones = !!diaFilter && !transactions.some((t) => t.fechaISO === diaFilter)
+
+  // de 20 en 20 sobre la lista ya filtrada, y agrupadas por dia
+  const pagina = paginar(filtered, paginaPedida)
+  const grupos = agruparPorDia(pagina.items, new Date())
 
   // categorias unicas presentes en las transacciones cargadas
   const categoriasUnicas = [...new Set(transactions.map((t) => t.categoria))].sort()
@@ -124,6 +165,34 @@ export default function TransaccionesPage() {
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
+        {/* calendario del navegador limitado al mes elegido arriba (min/max): no
+            deja cambiar de mes, eso se hace con el selector de mes */}
+        <div className="relative w-full sm:w-auto">
+          <input
+            type="date"
+            aria-label="Filtrar por día"
+            value={diaFilter}
+            min={rango.min}
+            max={rango.max}
+            onChange={(e) => {
+              // min/max limitan el calendario, pero en Chrome se puede escribir
+              // una fecha a mano: una de otro mes se ignora
+              const valor = e.target.value
+              if (!valor || (valor >= rango.min && valor <= rango.max)) setDiaFilter(valor)
+            }}
+            className={`w-full sm:w-auto pl-3 ${diaFilter ? 'pr-9' : 'pr-3'} py-2.5 bg-slate-100 dark:bg-slate-700 rounded-lg text-sm text-slate-600 dark:text-slate-200 outline-none cursor-pointer dark:[color-scheme:dark]`}
+          />
+          {diaFilter && (
+            <button
+              type="button"
+              onClick={() => setDiaFilter('')}
+              aria-label="Quitar filtro de día"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Transaction List */}
@@ -131,45 +200,87 @@ export default function TransaccionesPage() {
         <div className="text-center py-12 text-slate-400 text-sm">Cargando transacciones...</div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-12 text-slate-400 text-sm">
-          {transactions.length === 0 ? `No tienes transacciones en ${mesNombre}.` : 'No hay transacciones que coincidan con los filtros.'}
+          {transactions.length === 0
+            ? `No tienes transacciones en ${mesNombre}.`
+            : diaSinTransacciones
+              ? mensajeDiaSinTransacciones(diaFilter, new Date())
+              : 'No hay transacciones que coincidan con los filtros.'}
         </div>
       ) : (
-        <div className="space-y-2">
-          {filtered.map((t) => (
-            <div key={t.id} className="bg-white dark:bg-slate-800 rounded-xl px-5 py-4 flex items-center gap-4">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${t.tipo === 'income' ? 'bg-green-100' : 'bg-red-100'}`}>
-                {t.tipo === 'income'
-                  ? <ArrowUpRight className="w-5 h-5 text-green-600" />
-                  : <ArrowDownRight className="w-5 h-5 text-red-500" />
-                }
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-slate-800 dark:text-slate-100 text-sm">{t.descripcion}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.categoria} • {t.fecha}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`font-semibold text-base ${t.tipo === 'income' ? 'text-green-600' : 'text-red-500'}`}>
-                  {t.tipo === 'income' ? '+' : '-'}{formatear(t.monto, t.monedaOrigen)}
-                </span>
-                {t.facturaPath && (
-                  <button
-                    onClick={() => handleVerFactura(t.id)}
-                    disabled={cargandoFacturaId === t.id}
-                    aria-label="Ver factura"
-                    className="text-slate-400 hover:text-green-600 transition-colors disabled:opacity-50"
-                  >
-                    <Receipt className="w-4 h-4" />
-                  </button>
-                )}
+        <div ref={inicioListaRef} className="space-y-4 scroll-mt-4">
+          {grupos.map((grupo) => (
+            <section key={grupo.fechaISO} className="space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 px-1">
+                {grupo.titulo}
+              </h2>
+              {grupo.items.map((t) => (
+                <div key={t.id} className="bg-white dark:bg-slate-800 rounded-xl px-5 py-4 flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${t.tipo === 'income' ? 'bg-green-100' : 'bg-red-100'}`}>
+                    {t.tipo === 'income'
+                      ? <ArrowUpRight className="w-5 h-5 text-green-600" />
+                      : <ArrowDownRight className="w-5 h-5 text-red-500" />
+                    }
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-slate-800 dark:text-slate-100 text-sm">{t.descripcion}</p>
+                    {/* la fecha ya va en el titulo del dia */}
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.categoria}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`font-semibold text-base ${t.tipo === 'income' ? 'text-green-600' : 'text-red-500'}`}>
+                      {t.tipo === 'income' ? '+' : '-'}{formatear(t.monto, t.monedaOrigen)}
+                    </span>
+                    {t.facturaPath && (
+                      <button
+                        onClick={() => handleVerFactura(t.id)}
+                        disabled={cargandoFacturaId === t.id}
+                        aria-label="Ver factura"
+                        className="text-slate-400 hover:text-green-600 transition-colors disabled:opacity-50"
+                      >
+                        <Receipt className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleEliminar(t)}
+                      className="text-red-400 hover:text-red-600 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+
+          {/* solo aparece si hay mas de una pagina (mas de 20 transacciones) */}
+          {pagina.totalPaginas > 1 && (
+            <nav aria-label="Páginas" className="flex flex-col items-center gap-2 pt-2">
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => handleEliminar(t)}
-                  className="text-red-400 hover:text-red-600 transition-colors"
+                  onClick={() => irAPagina(pagina.pagina - 1)}
+                  disabled={pagina.pagina === 1}
+                  className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4" />
+                  Anterior
+                </button>
+                <span className="px-2 text-sm text-slate-600 dark:text-slate-300">
+                  Página {pagina.pagina} de {pagina.totalPaginas}
+                </span>
+                <button
+                  onClick={() => irAPagina(pagina.pagina + 1)}
+                  disabled={pagina.pagina === pagina.totalPaginas}
+                  className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  Siguiente
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
-            </div>
-          ))}
+              <p className="text-xs text-slate-400">
+                {pagina.desde}–{pagina.hasta} de {pagina.total} transacciones
+              </p>
+            </nav>
+          )}
         </div>
       )}
 
