@@ -99,6 +99,10 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   // el usuario quitó.
   async function guardar(vals: FinanzasState) {
     if (!user) return
+    // antes de que cargue la configuracion, `finanzas` tiene los valores por
+    // defecto (GTQ y las categorias iniciales). quien llama arma `vals` a partir
+    // de ellos, asi que guardar en ese momento cambiaria la moneda del usuario a GTQ
+    if (!finanzasLoaded) throw new Error('La configuración todavía no ha cargado')
 
     const { error } = await supabase
       .from('usuarios')

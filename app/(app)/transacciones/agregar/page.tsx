@@ -25,7 +25,9 @@ interface FacturaExtraida {
 
 export default function AgregarTransaccionPage() {
   const { user } = useAuth()
-  const { finanzas, guardar } = useFinanzas()
+  // finanzasLoaded: hasta que es true, finanzas tiene los valores por defecto
+  // (GTQ y las categorias iniciales), no los del usuario. no se guarda nada antes
+  const { finanzas, finanzasLoaded, guardar } = useFinanzas()
   const router = useRouter()
 
   const [type, setType] = useState<'expense' | 'income'>('expense')
@@ -172,6 +174,12 @@ export default function AgregarTransaccionPage() {
   async function handleGuardar(e: React.FormEvent) {
     e.preventDefault()
     if (!user) return
+    // sin esto, una transaccion guardada antes de que cargue la configuracion
+    // se guardaria en GTQ aunque la moneda del usuario sea otra
+    if (!finanzasLoaded) {
+      setError('Espera a que carguen tus preferencias e intenta de nuevo')
+      return
+    }
     if (!amount || !category || !date) {
       setError('Completa los campos obligatorios')
       return
@@ -353,7 +361,7 @@ export default function AgregarTransaccionPage() {
           <label className="block text-sm font-medium text-slate-700 mb-2">Monto *</label>
           <div className="relative">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium select-none">
-              {SIMBOLOS[finanzas.moneda] || '$'}
+              {finanzasLoaded ? (SIMBOLOS[finanzas.moneda] || '$') : ''}
             </span>
             <input
               type="number"
@@ -366,7 +374,7 @@ export default function AgregarTransaccionPage() {
               className="w-full pl-8 pr-16 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-green-500 text-sm"
             />
             <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold select-none">
-              {finanzas.moneda}
+              {finanzasLoaded ? finanzas.moneda : ''}
             </span>
           </div>
         </div>
@@ -378,9 +386,12 @@ export default function AgregarTransaccionPage() {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             required
-            className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-200 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer text-sm"
+            // la lista sale de la configuracion: antes de cargar serian las
+            // categorias por defecto, no las del usuario
+            disabled={!finanzasLoaded}
+            className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-200 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer text-sm disabled:opacity-60 disabled:cursor-wait"
           >
-            <option value="">Selecciona una categoría</option>
+            <option value="">{finanzasLoaded ? 'Selecciona una categoría' : 'Cargando categorías...'}</option>
             {finanzas.categorias.map((cat) => (
               <option key={cat} value={cat}>{cat}</option>
             ))}
@@ -394,7 +405,7 @@ export default function AgregarTransaccionPage() {
               <button
                 type="button"
                 onClick={handleAgregarCategoriaSugerida}
-                disabled={agregandoCategoria}
+                disabled={agregandoCategoria || !finanzasLoaded}
                 className="shrink-0 text-xs font-medium text-green-700 dark:text-green-400 underline disabled:opacity-50"
               >
                 {agregandoCategoria ? 'Agregando...' : 'Agregar y usar'}
@@ -423,7 +434,7 @@ export default function AgregarTransaccionPage() {
                 <button
                   type="button"
                   onClick={handleAgregarCategoriaManual}
-                  disabled={agregandoCategoria || !nuevaCategoriaInput.trim()}
+                  disabled={agregandoCategoria || !finanzasLoaded || !nuevaCategoriaInput.trim()}
                   className="shrink-0 text-xs font-medium text-green-600 dark:text-green-400 underline disabled:opacity-50"
                 >
                   {agregandoCategoria ? 'Agregando...' : 'Agregar'}
@@ -496,11 +507,11 @@ export default function AgregarTransaccionPage() {
           </Link>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !finanzasLoaded}
             className="w-full py-3 bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white rounded-lg font-medium flex items-center justify-center gap-2 transition-colors text-sm"
           >
             <Check className="w-4 h-4" />
-            {loading ? 'Guardando...' : 'Guardar Transacción'}
+            {!finanzasLoaded ? 'Cargando...' : loading ? 'Guardando...' : 'Guardar Transacción'}
           </button>
         </div>
       </form>

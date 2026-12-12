@@ -24,7 +24,9 @@ import { useQueryClient } from '@tanstack/react-query'
 export default function MetasPage() {
   const { user } = useAuth()
   const { notif } = useNotif()
-  const { finanzas, formatear, convertir, convertirEntre } = useFinanzas()
+  // finanzasLoaded: hasta que es true, finanzas.moneda es GTQ por defecto y no
+  // la del usuario; crear o aportar antes guardaria el monto en la moneda equivocada
+  const { finanzas, finanzasLoaded, formatear, convertir, convertirEntre } = useFinanzas()
   const confirmar = useConfirmar()
   const { data: metas = [], isLoading: loading } = useMetas(user?.id)
   // el saldo disponible para aportar es el del mes actual (no el que se ve en
@@ -84,6 +86,10 @@ export default function MetasPage() {
 
   async function handleCrear() {
     if (!user) return
+    if (!finanzasLoaded) {
+      setError('Espera a que carguen tus preferencias e intenta de nuevo')
+      return
+    }
     if (!newNombre || !newObjetivo) {
       setError('Completa los campos obligatorios')
       return
@@ -125,6 +131,10 @@ export default function MetasPage() {
 
   async function handleContribucion() {
     if (!contribucionMeta || !contribucionMonto) return
+    if (!finanzasLoaded) {
+      setErrorContribucion('Espera a que carguen tus preferencias e intenta de nuevo')
+      return
+    }
     const monto = parseFloat(contribucionMonto)
     if (isNaN(monto) || monto <= 0) {
       setErrorContribucion('Ingresa un monto válido')
@@ -478,7 +488,7 @@ export default function MetasPage() {
                 </button>
                 <button
                   onClick={handleCrear}
-                  disabled={saving}
+                  disabled={saving || !finanzasLoaded}
                   className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white rounded-lg font-medium transition-colors text-sm"
                 >
                   {saving ? 'Creando...' : 'Crear Meta'}
@@ -559,7 +569,7 @@ export default function MetasPage() {
               </button>
               <button
                 onClick={handleContribucion}
-                disabled={ingresosMes <= 0 || saldoDisponible <= 0}
+                disabled={!finanzasLoaded || ingresosMes <= 0 || saldoDisponible <= 0}
                 className="flex-1 py-2.5 text-white rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{ backgroundColor: contribucionMeta.colorHex }}
               >
