@@ -25,6 +25,9 @@ export interface FinanzasState {
 interface FinanzasContextValue {
   finanzas: FinanzasState
   finanzasLoaded: boolean  // true cuando ya se cargo la configuracion desde la base de datos
+  // true cuando termino la peticion de tasas de cambio, haya salido bien o mal.
+  // antes de eso convertir() devuelve los montos sin convertir
+  tasasLoaded: boolean
   guardar: (vals: FinanzasState) => Promise<void>
   // convierte un monto desde su moneda de origen a la moneda activa del usuario
   convertir: (monto: number, monedaOrigen: string) => number
@@ -38,6 +41,7 @@ interface FinanzasContextValue {
 const FinanzasContext = createContext<FinanzasContextValue>({
   finanzas: { moneda: 'GTQ', categorias: CATEGORIAS_DEFAULT },
   finanzasLoaded: false,
+  tasasLoaded: false,
   guardar: async () => {},
   convertir: (monto) => monto,
   convertirEntre: (monto) => monto,
@@ -56,6 +60,7 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   const [idsPorNombre, setIdsPorNombre] = useState<Map<string, string>>(new Map())
   // tasas de cambio relativas al USD, ej. { gtq: 7.75, mxn: 17.37, eur: 0.92 }
   const [tasas, setTasas] = useState<Record<string, number> | null>(null)
+  const [tasasLoaded, setTasasLoaded] = useState(false)
 
   // carga la moneda desde `usuarios` y las categorias desde `categorias`
   useEffect(() => {
@@ -92,6 +97,9 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
       .then((r) => r.json())
       .then(setTasas)
       .catch(console.error)
+      // tambien si falla: quien espera las tasas no debe quedarse esperando
+      // para siempre; sin tasas, convertir() deja los montos como estan
+      .finally(() => setTasasLoaded(true))
   }, [])
 
   // guarda la configuracion. La moneda es un update simple; las categorias hay
@@ -163,7 +171,7 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, guardar, convertir, convertirEntre, formatear }}>
+    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, tasasLoaded, guardar, convertir, convertirEntre, formatear }}>
       {children}
     </FinanzasContext.Provider>
   )

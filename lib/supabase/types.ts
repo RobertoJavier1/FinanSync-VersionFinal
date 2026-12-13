@@ -10,6 +10,9 @@
 
 export type TipoTransaccion = 'income' | 'expense'
 
+// valor de una columna jsonb
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
 export interface Database {
   public: {
     Tables: {
@@ -173,11 +176,32 @@ export interface Database {
         Row: {
           id_usuario: string
           fecha: string
-          tipo: 'chat' | 'factura'
+          tipo: 'chat' | 'factura' | 'perspectivas'
           cantidad: number
         }
         Insert: never
         Update: never
+        Relationships: []
+      }
+      // migracion 0009; la escribe /api/perspectivas
+      perspectivas_guardadas: {
+        Row: {
+          id_usuario: string
+          huella: string
+          perspectivas: Json
+          generado_en: string
+        }
+        Insert: {
+          id_usuario: string
+          huella: string
+          perspectivas: Json
+          generado_en?: string
+        }
+        Update: {
+          huella?: string
+          perspectivas?: Json
+          generado_en?: string
+        }
         Relationships: []
       }
     }

@@ -4,8 +4,8 @@
 // score, gráficas del mes y recomendaciones de Gemini. Antes era la página
 // /perspectivas-ia; cada tarjeta ahora puede abrir el chat con una pregunta
 // sobre esa recomendación.
-import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   LineChart, Line, BarChart, Bar,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
+import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemala'
 import { useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { serieMensual } from '@/lib/resumenes'
 import type { Transaccion } from '@/lib/transacciones'
@@ -37,6 +38,35 @@ interface Perspectiva {
   descripcion: string
   tipo: 'alerta' | 'positivo' | 'sugerencia'
   ahorro?: number
+}
+
+// lo que devuelve /api/perspectivas (ver la ruta)
+interface RespuestaPerspectivas {
+  perspectivas: Perspectiva[]
+  generadoEn?: string
+  guardado?: boolean
+  limiteAlcanzado?: string
+  diaLimite?: string
+}
+
+async function pedirPerspectivas(payload: object, forzar: boolean): Promise<RespuestaPerspectivas> {
+  const res = await fetch('/api/perspectivas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, forzar }),
+  })
+  // si el servidor falla con algo que no es JSON (una pagina de error), se
+  // muestra un mensaje claro en vez del error tecnico del parseo
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data || data.error || !Array.isArray(data.perspectivas)) {
+    throw new Error(data?.error ?? 'No se pudieron cargar las perspectivas. Intenta de nuevo.')
+  }
+  return data as RespuestaPerspectivas
+}
+
+// "11 dic, 14:32"
+function formatearGenerado(iso: string): string {
+  return new Date(iso).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 // simbolo de cada moneda para mostrar el ahorro sugerido en las perspectivas
@@ -69,7 +99,7 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const { user } = useAuth()
   const { tema } = useTheme()
   const { notif, notifLoaded } = useNotif()
-  const { finanzas, convertir, formatear } = useFinanzas()
+  const { finanzas, finanzasLoaded, tasasLoaded, convertir, formatear } = useFinanzas()
   const isDark = tema === 'oscuro'
 
   const now = new Date()
@@ -161,31 +191,66 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
     moneda: finanzas.moneda,
   }), [ingresosMes, gastosMes, categoriasMes, presupuestosConGasto, metasResumen, finanzas.moneda])
 
-  // la query solo se re-ejecuta cuando cambia la huella de payloadIA; mientras los datos sean
-  // los mismos, react-query reusa el resultado ya generado en vez de volver a llamar a gemini
+  // la query se vuelve a pedir cuando cambian los datos (la llave incluye el
+  // payload). el servidor guarda el ultimo analisis: si los datos son los mismos
+  // lo devuelve sin llamar a gemini, asi que recargar la pagina no gasta cupo
+  const queryClient = useQueryClient()
+  const payloadTexto = JSON.stringify(payloadIA)
+  const llavePerspectivas = ['perspectivas', user?.id, payloadTexto]
   const {
-    data: perspectivas = [],
-    isFetching: loadingIA,
-    isError: hayErrorIA,
-    refetch: cargarPerspectivas,
+    data: respuesta,
+    isFetching: cargandoQuery,
+    error: errorQuery,
   } = useQuery({
-    queryKey: ['perspectivas', user?.id, JSON.stringify(payloadIA)],
-    queryFn: async () => {
-      const res = await fetch('/api/perspectivas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadIA),
-      })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
-      return data.perspectivas as Perspectiva[]
-    },
-    enabled: !cargando && !sinDatos && notifLoaded && notif.ia,
+    queryKey: llavePerspectivas,
+    queryFn: () => pedirPerspectivas(payloadIA, false),
+    // se espera tambien a la moneda del usuario y a las tasas de cambio: antes
+    // de que lleguen, los montos van en GTQ sin convertir. pedirlo en ese momento
+    // gastaria un analisis con datos equivocados, y otro mas al llegar los reales
+    enabled: !cargando && !sinDatos && notifLoaded && notif.ia && finanzasLoaded && tasasLoaded,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
   })
-  const errorIA = hayErrorIA ? 'No se pudieron cargar las perspectivas. Intenta de nuevo.' : ''
+
+  // "Regenerar" pide uno nuevo aunque los datos no cambiaron (gasta 1 de los 5 del dia)
+  const regenerar = useMutation({
+    mutationFn: () => pedirPerspectivas(payloadIA, true),
+    onSuccess: (data) => queryClient.setQueryData(llavePerspectivas, data),
+  })
+
+  // un error de "Regenerar" se borra cuando cambian los datos y se pide otro
+  // analisis automatico; si no, se quedaria en pantalla junto al analisis nuevo
+  const { reset: limpiarRegenerar } = regenerar
+  useEffect(() => {
+    limpiarRegenerar()
+  }, [payloadTexto, limpiarRegenerar])
+
+  // dia de hoy en Guatemala; se actualiza solo a la medianoche para que, si la
+  // pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar".
+  // el temporizador se vuelve a programar cada vez que se cumple: si la compu
+  // se suspendio o el reloj se ajusto y se cumple antes de tiempo, el dia no
+  // cambia pero se programa de nuevo hasta la siguiente medianoche
+  const [hoy, setHoy] = useState(() => fechaGuatemala(new Date()))
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const programar = () => {
+      timer = setTimeout(() => {
+        setHoy(fechaGuatemala(new Date()))
+        programar()
+      }, msHastaMedianocheGuatemala(new Date()) + 1000)
+    }
+    programar()
+    return () => clearTimeout(timer)
+  }, [])
+
+  const perspectivas = respuesta?.perspectivas ?? []
+  const loadingIA = cargandoQuery || regenerar.isPending
+  const errorIA = regenerar.error?.message ?? errorQuery?.message ?? ''
+  // el aviso de limite solo vale para el dia en que llego
+  const limiteAlcanzado = respuesta?.limiteAlcanzado && respuesta.diaLimite === hoy
+    ? respuesta.limiteAlcanzado
+    : undefined
 
   // porcentaje de variacion entre el primer y ultimo mes del grafico de tendencia
   const variacionGastos = useMemo(() => {
@@ -301,8 +366,9 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
             <h2 className="font-semibold text-slate-800 dark:text-slate-100">Perspectivas Personalizadas</h2>
             {notif.ia && (
               <button
-                onClick={() => cargarPerspectivas()}
-                disabled={loadingIA || cargando}
+                onClick={() => regenerar.mutate()}
+                disabled={loadingIA || cargando || !!limiteAlcanzado}
+                title={limiteAlcanzado ? 'Ya usaste tus análisis de hoy' : 'Generar un análisis nuevo'}
                 className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-3 h-3 ${loadingIA ? 'animate-spin' : ''}`} />
@@ -350,7 +416,20 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
                   {errorIA}
                 </div>
               )}
+
+              {/* sin cupo: se sigue viendo el ultimo analisis, con el aviso */}
+              {limiteAlcanzado && !loadingIA && (
+                <div className="bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-sm rounded-xl p-3 mb-3 text-center">
+                  {limiteAlcanzado}
+                </div>
+              )}
             </>
+          )}
+
+          {notif.ia && !loadingIA && respuesta?.generadoEn && perspectivas.length > 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500 mb-2">
+              Análisis del {formatearGenerado(respuesta.generadoEn)}
+            </p>
           )}
 
           {notif.ia && !loadingIA && perspectivas.length > 0 && (

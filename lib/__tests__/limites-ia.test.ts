@@ -34,3 +34,11 @@ describe('consumirUsoIA', () => {
     expect(await consumirUsoIA(cliente, 'factura')).toBeNull()
   })
 })
+
+describe('consumirUsoIA con perspectivas', () => {
+  it('devuelve el mensaje de perspectivas al llegar al limite', async () => {
+    const { cliente, rpc } = clienteFalso({ data: [{ permitido: false, usados: 5, limite: 5 }], error: null })
+    expect(await consumirUsoIA(cliente, 'perspectivas')).toMatch(/tus 5 análisis de hoy/)
+    expect(rpc).toHaveBeenCalledWith('consumir_uso_ia', { p_tipo: 'perspectivas' })
+  })
+})
