@@ -7,7 +7,7 @@
 // (al borrar o editar) refresque tambien el saldo y las graficas
 import { useQuery } from '@tanstack/react-query'
 import { getTransaccionesPorMes } from '@/lib/transacciones'
-import { getComparativaMensual, getSaldoTotal } from '@/lib/reportes'
+import { getComparativaMensual, getGastoPorCategoria, getSaldoTotal } from '@/lib/reportes'
 import { mesesAPedir } from '@/lib/resumenes'
 
 // trae solo las transacciones del mes/anio indicado, en vez del historial completo
@@ -26,6 +26,16 @@ export function useSaldoTotal(userId: string | undefined) {
     queryKey: ['transacciones', userId, 'saldo-total'],
     queryFn: () => getSaldoTotal(),
     enabled: !!userId, // no ejecuta la consulta hasta que haya un usuario logueado
+  })
+}
+
+// gasto del mes por categoria y moneda (para el avance de los presupuestos);
+// se cruza con los presupuestos con progresoPresupuestos de lib/progreso
+export function useGastoPorCategoria(userId: string | undefined, mes: number, anio: number) {
+  return useQuery({
+    queryKey: ['transacciones', userId, 'por-categoria', mes, anio],
+    queryFn: () => getGastoPorCategoria(mes, anio),
+    enabled: !!userId,
   })
 }
 

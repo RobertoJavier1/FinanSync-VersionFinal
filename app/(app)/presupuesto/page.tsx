@@ -12,7 +12,8 @@ const SIMBOLOS: Record<string, string> = {
   MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
 }
 import { agregarPresupuesto, eliminarPresupuesto, Presupuesto, COLORES_PRESUPUESTO, ICONOS_PRESUPUESTO } from '@/lib/presupuestos'
-import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { progresoPresupuestos, totalPresupuestos } from '@/lib/progreso'
+import { useGastoPorCategoria } from '@/hooks/useTransacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useQueryClient } from '@tanstack/react-query'
 import SelectorMes from '@/components/SelectorMes'
@@ -28,9 +29,11 @@ export default function PresupuestoPage() {
   const confirmar = useConfirmar()
   const { mes, anio, mesNombre } = usePeriodo()
 
-  const { data: presupuestos = [], isLoading: loading } = usePresupuestos(user?.id, mes, anio)
-  // ya viene filtrado por el mismo mes/anio, no hace falta filtrar por fecha otra vez
-  const { data: transacciones = [] } = useTransaccionesPorMes(user?.id, mes, anio)
+  const { data: presupuestos = [], isLoading: loadingPresupuestos } = usePresupuestos(user?.id, mes, anio)
+  // gasto del mes ya sumado en Postgres por categoria y moneda
+  const { data: gastos = [], isLoading: loadingGastos } = useGastoPorCategoria(user?.id, mes, anio)
+  // se esperan los dos para no mostrar por un momento los presupuestos en 0
+  const loading = loadingPresupuestos || loadingGastos
   const queryClient = useQueryClient()
   const [bannerCerrado, setBannerCerrado] = useState(false)
   const [showModal, setShowModal] = useState(false)
@@ -47,21 +50,14 @@ export default function PresupuestoPage() {
   const [newColor, setNewColor] = useState(COLORES_PRESUPUESTO[0])
   const [newIcono, setNewIcono] = useState(ICONOS_PRESUPUESTO[0])
 
-  // calcula el gasto real de cada categoria convirtiendo cada transaccion a la moneda actual
-  const presupuestosConGasto = useMemo(() => {
-    return presupuestos.map((p) => {
-      const spent = transacciones
-        .filter((t) => t.tipo === 'expense' && t.categoria.toLowerCase() === p.categoria.toLowerCase())
-        .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
-      return { ...p, spent }
-    })
-  }, [presupuestos, transacciones, convertir])
+  // limite, gastado, restante y porcentaje de cada presupuesto, en la moneda actual
+  const presupuestosConGasto = useMemo(
+    () => progresoPresupuestos(presupuestos, gastos, convertir),
+    [presupuestos, gastos, convertir],
+  )
 
   // totales para la tarjeta de resumen superior
-  const totalBudget = presupuestosConGasto.reduce((s, p) => s + convertir(p.limiteMonthly, p.monedaOrigen), 0)
-  const totalSpent = presupuestosConGasto.reduce((s, p) => s + (p.spent ?? 0), 0)
-  const totalRemaining = totalBudget - totalSpent
-  const overallProgress = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0
+  const total = totalPresupuestos(presupuestosConGasto)
 
   // agrega una categoria escrita a mano (boton "+ Nueva categoria"), sin salir
   // del modal ni pasar por Configuracion. mismo flujo que en Transacciones
@@ -168,14 +164,10 @@ export default function PresupuestoPage() {
 
       {/* Banner de alerta cuando hay presupuestos en riesgo (≥80%) */}
       {notif.presupuesto && !loading && !bannerCerrado && (() => {
-        const enRiesgo = presupuestosConGasto.filter((p) => {
-          const limConv = convertir(p.limiteMonthly, p.monedaOrigen)
-          const pct = limConv > 0 ? ((p.spent ?? 0) / limConv) * 100 : 0
-          return pct >= 80
-        })
+        const enRiesgo = presupuestosConGasto.filter((p) => p.porcentaje >= 80)
         if (enRiesgo.length === 0) return null
         const msg = enRiesgo.length === 1
-          ? `Tu presupuesto de ${enRiesgo[0].categoria} está al ${(((enRiesgo[0].spent ?? 0) / convertir(enRiesgo[0].limiteMonthly, enRiesgo[0].monedaOrigen)) * 100).toFixed(0)}% del límite.`
+          ? `Tu presupuesto de ${enRiesgo[0].categoria} está al ${enRiesgo[0].porcentaje.toFixed(0)}% del límite.`
           : `${enRiesgo.length} presupuestos están cerca o sobre el límite este mes.`
         return (
           <div className="flex items-center justify-between gap-3 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3">
@@ -195,26 +187,26 @@ export default function PresupuestoPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Presupuesto Total</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalBudget)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.limite)}</p>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Total Gastado</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalSpent)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.gastado)}</p>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Restante</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalRemaining)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.restante)}</p>
           </div>
         </div>
         <div>
           <div className="flex justify-between text-xs text-green-200 mb-1.5">
             <span>Progreso General</span>
-            <span>{overallProgress.toFixed(1)}%</span>
+            <span>{total.porcentaje.toFixed(1)}%</span>
           </div>
           <div className="h-2 bg-green-500 rounded-full overflow-hidden">
             <div
               className="h-full bg-white rounded-full transition-all"
-              style={{ width: `${Math.min(overallProgress, 100)}%` }}
+              style={{ width: `${Math.min(total.porcentaje, 100)}%` }}
             />
           </div>
         </div>
@@ -234,12 +226,9 @@ export default function PresupuestoPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {presupuestosConGasto.map((budget) => {
-            const spent = budget.spent ?? 0
-            const limiteConvertido = convertir(budget.limiteMonthly, budget.monedaOrigen)
-            const pct = limiteConvertido > 0 ? (spent / limiteConvertido) * 100 : 0
-            const isOver = pct > 100
-            const isWarning = pct >= 80 && !isOver
-            const remaining = limiteConvertido - spent
+            const { gastado, restante, porcentaje } = budget
+            const isOver = porcentaje > 100
+            const isWarning = porcentaje >= 80 && !isOver
 
             return (
               <div key={budget.id} className="bg-white dark:bg-slate-800 rounded-xl p-5 border-l-4" style={{ borderLeftColor: budget.colorHex }}>
@@ -255,7 +244,7 @@ export default function PresupuestoPage() {
                     <div>
                       <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm">{budget.categoria}</span>
                       <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
-                        {formatear(spent)} / {formatear(budget.limiteMonthly, budget.monedaOrigen)}
+                        {formatear(gastado)} / {formatear(budget.limiteMonthly, budget.monedaOrigen)}
                       </p>
                     </div>
                   </div>
@@ -272,7 +261,7 @@ export default function PresupuestoPage() {
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
-                      width: `${Math.min(pct, 100)}%`,
+                      width: `${Math.min(porcentaje, 100)}%`,
                       backgroundColor: isOver ? '#ef4444' : isWarning ? '#f59e0b' : budget.colorHex,
                     }}
                   />
@@ -283,18 +272,18 @@ export default function PresupuestoPage() {
                   isOver ? 'bg-red-50 dark:bg-red-900/30 text-red-500' : isWarning ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-green-50 dark:bg-green-900/30 text-green-600'
                 }`}>
                   {isOver ? (
-                    <><AlertTriangle className="w-3 h-3" />Sobre presupuesto por {formatear(Math.abs(remaining))}</>
+                    <><AlertTriangle className="w-3 h-3" />Sobre presupuesto por {formatear(Math.abs(restante))}</>
                   ) : isWarning ? (
-                    <><AlertTriangle className="w-3 h-3" />{((remaining / limiteConvertido) * 100).toFixed(0)}% restante ({formatear(remaining)})</>
+                    <><AlertTriangle className="w-3 h-3" />{(100 - porcentaje).toFixed(0)}% restante ({formatear(restante)})</>
                   ) : (
-                    <><TrendingDown className="w-3 h-3" />En camino • {formatear(remaining)} restante</>
+                    <><TrendingDown className="w-3 h-3" />En camino • {formatear(restante)} restante</>
                   )}
                 </div>
 
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span>Progreso</span>
                   <span className={isOver ? 'text-red-500 font-semibold' : isWarning ? 'text-amber-500 font-semibold' : 'text-green-600 font-semibold'}>
-                    {pct.toFixed(1)}%
+                    {porcentaje.toFixed(1)}%
                   </span>
                 </div>
               </div>

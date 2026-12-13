@@ -228,6 +228,15 @@ export interface Database {
           total: number
         }[]
       }
+      // migracion 0010
+      gasto_por_categoria: {
+        Args: { p_anio: number; p_mes: number }
+        Returns: {
+          id_categoria: string
+          moneda_origen: string
+          total: number
+        }[]
+      }
       reporte_comparativa_mensual: {
         Args: { p_meses?: number }
         Returns: {
