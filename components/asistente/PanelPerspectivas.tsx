@@ -4,7 +4,7 @@
 // score, gráficas del mes y recomendaciones de Gemini. Antes era la página
 // /perspectivas-ia; cada tarjeta ahora puede abrir el chat con una pregunta
 // sobre esa recomendación.
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   LineChart, Line, BarChart, Bar,
@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
+import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemala'
 import { useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { serieMensual } from '@/lib/resumenes'
 import type { Transaccion } from '@/lib/transacciones'
@@ -45,6 +46,7 @@ interface RespuestaPerspectivas {
   generadoEn?: string
   guardado?: boolean
   limiteAlcanzado?: string
+  diaLimite?: string
 }
 
 async function pedirPerspectivas(payload: object, forzar: boolean): Promise<RespuestaPerspectivas> {
@@ -93,7 +95,7 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const { user } = useAuth()
   const { tema } = useTheme()
   const { notif, notifLoaded } = useNotif()
-  const { finanzas, convertir, formatear } = useFinanzas()
+  const { finanzas, finanzasLoaded, tasasLoaded, convertir, formatear } = useFinanzas()
   const isDark = tema === 'oscuro'
 
   const now = new Date()
@@ -189,7 +191,8 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   // payload). el servidor guarda el ultimo analisis: si los datos son los mismos
   // lo devuelve sin llamar a gemini, asi que recargar la pagina no gasta cupo
   const queryClient = useQueryClient()
-  const llavePerspectivas = ['perspectivas', user?.id, JSON.stringify(payloadIA)]
+  const payloadTexto = JSON.stringify(payloadIA)
+  const llavePerspectivas = ['perspectivas', user?.id, payloadTexto]
   const {
     data: respuesta,
     isFetching: cargandoQuery,
@@ -197,7 +200,10 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   } = useQuery({
     queryKey: llavePerspectivas,
     queryFn: () => pedirPerspectivas(payloadIA, false),
-    enabled: !cargando && !sinDatos && notifLoaded && notif.ia,
+    // se espera tambien a la moneda del usuario y a las tasas de cambio: antes
+    // de que lleguen, los montos van en GTQ sin convertir. pedirlo en ese momento
+    // gastaria un analisis con datos equivocados, y otro mas al llegar los reales
+    enabled: !cargando && !sinDatos && notifLoaded && notif.ia && finanzasLoaded && tasasLoaded,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -209,10 +215,29 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
     onSuccess: (data) => queryClient.setQueryData(llavePerspectivas, data),
   })
 
+  // un error de "Regenerar" se borra cuando cambian los datos y se pide otro
+  // analisis automatico; si no, se quedaria en pantalla junto al analisis nuevo
+  const { reset: limpiarRegenerar } = regenerar
+  useEffect(() => {
+    limpiarRegenerar()
+  }, [payloadTexto, limpiarRegenerar])
+
+  // dia de hoy en Guatemala; se actualiza solo a la medianoche para que, si la
+  // pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar"
+  const [hoy, setHoy] = useState(() => fechaGuatemala(new Date()))
+  useEffect(() => {
+    const espera = msHastaMedianocheGuatemala(new Date()) + 1000
+    const timer = setTimeout(() => setHoy(fechaGuatemala(new Date())), espera)
+    return () => clearTimeout(timer)
+  }, [hoy])
+
   const perspectivas = respuesta?.perspectivas ?? []
   const loadingIA = cargandoQuery || regenerar.isPending
   const errorIA = regenerar.error?.message ?? errorQuery?.message ?? ''
-  const limiteAlcanzado = respuesta?.limiteAlcanzado
+  // el aviso de limite solo vale para el dia en que llego
+  const limiteAlcanzado = respuesta?.limiteAlcanzado && respuesta.diaLimite === hoy
+    ? respuesta.limiteAlcanzado
+    : undefined
 
   // porcentaje de variacion entre el primer y ultimo mes del grafico de tendencia
   const variacionGastos = useMemo(() => {

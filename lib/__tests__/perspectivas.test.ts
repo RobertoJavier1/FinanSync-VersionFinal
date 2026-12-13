@@ -46,6 +46,30 @@ describe('huellaPerspectivas', () => {
     expect(huellaPerspectivas(base)).toBe(huellaPerspectivas({ ...base }))
   })
 
+  it('da lo mismo aunque presupuestos, metas y categorias lleguen en otro orden', () => {
+    const datos = {
+      ...base,
+      categorias: ['Transporte', 'Alimentación'],
+      presupuestos: [
+        { categoria: 'Transporte', limite: 500, gastado: 100, porcentaje: 20 },
+        { categoria: 'Alimentación', limite: 1500, gastado: 1200, porcentaje: 80 },
+      ],
+      metas: [{ nombre: 'Viaje', objetivo: 3000 }, { nombre: 'Celular', objetivo: 2500 }],
+    }
+    const alReves = {
+      ...datos,
+      categorias: [...datos.categorias].reverse(),
+      presupuestos: [...datos.presupuestos].reverse(),
+      metas: [...datos.metas].reverse(),
+    }
+    expect(huellaPerspectivas(alReves)).toBe(huellaPerspectivas(datos))
+  })
+
+  it('ignora diferencias de redondeo por debajo del centavo', () => {
+    // 0.1 + 0.2 = 0.30000000000000004 segun el orden de la suma
+    expect(huellaPerspectivas({ ...base, gastos: 0.1 + 0.2 })).toBe(huellaPerspectivas({ ...base, gastos: 0.3 }))
+  })
+
   it('cambia si cambia cualquier dato', () => {
     const original = huellaPerspectivas(base)
     expect(huellaPerspectivas({ ...base, gastos: 3201 })).not.toBe(original)

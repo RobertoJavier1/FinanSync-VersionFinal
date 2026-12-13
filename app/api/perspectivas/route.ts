@@ -4,12 +4,15 @@ import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
 import { consumirUsoIA } from '@/lib/limites-ia'
 import { huellaPerspectivas, validarPerspectivas } from '@/lib/perspectivas'
 import type { Json } from '@/lib/supabase/types'
+import { fechaGuatemala } from '@/lib/fecha-guatemala'
 
 // Respuesta de la ruta:
 //   perspectivas     las 5 tarjetas
 //   generadoEn       cuando se genero ese analisis (ISO)
 //   guardado         true si se devolvio el ultimo guardado en vez de uno nuevo
 //   limiteAlcanzado  mensaje si ya no quedan analisis hoy (se devuelve el guardado)
+//   diaLimite        dia de Guatemala ("YYYY-MM-DD") al que aplica ese limite:
+//                    pasada la medianoche el navegador vuelve a habilitar Regenerar
 //
 // Flujo:
 //   1. si los datos son los mismos del ultimo analisis guardado y no se pidio
@@ -67,6 +70,7 @@ export async function POST(req: Request) {
           generadoEn: guardada.generado_en,
           guardado: true,
           limiteAlcanzado,
+          diaLimite: fechaGuatemala(new Date()),
         })
       }
       return NextResponse.json({ error: limiteAlcanzado }, { status: 429 })
