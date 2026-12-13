@@ -55,8 +55,12 @@ async function pedirPerspectivas(payload: object, forzar: boolean): Promise<Resp
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...payload, forzar }),
   })
-  const data = await res.json()
-  if (data.error) throw new Error(data.error)
+  // si el servidor falla con algo que no es JSON (una pagina de error), se
+  // muestra un mensaje claro en vez del error tecnico del parseo
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data || data.error || !Array.isArray(data.perspectivas)) {
+    throw new Error(data?.error ?? 'No se pudieron cargar las perspectivas. Intenta de nuevo.')
+  }
   return data as RespuestaPerspectivas
 }
 
@@ -223,13 +227,22 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   }, [payloadTexto, limpiarRegenerar])
 
   // dia de hoy en Guatemala; se actualiza solo a la medianoche para que, si la
-  // pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar"
+  // pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar".
+  // el temporizador se vuelve a programar cada vez que se cumple: si la compu
+  // se suspendio o el reloj se ajusto y se cumple antes de tiempo, el dia no
+  // cambia pero se programa de nuevo hasta la siguiente medianoche
   const [hoy, setHoy] = useState(() => fechaGuatemala(new Date()))
   useEffect(() => {
-    const espera = msHastaMedianocheGuatemala(new Date()) + 1000
-    const timer = setTimeout(() => setHoy(fechaGuatemala(new Date())), espera)
+    let timer: ReturnType<typeof setTimeout>
+    const programar = () => {
+      timer = setTimeout(() => {
+        setHoy(fechaGuatemala(new Date()))
+        programar()
+      }, msHastaMedianocheGuatemala(new Date()) + 1000)
+    }
+    programar()
     return () => clearTimeout(timer)
-  }, [hoy])
+  }, [])
 
   const perspectivas = respuesta?.perspectivas ?? []
   const loadingIA = cargandoQuery || regenerar.isPending
