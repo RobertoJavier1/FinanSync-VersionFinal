@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Plus, Calendar, X, Trash2 } from 'lucide-react'
+import { Plus, Calendar, X, Trash2, Target } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
@@ -21,6 +21,7 @@ import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useMetas } from '@/hooks/useMetas'
 import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
+import EstadoVacio from '@/components/EstadoVacio'
 import { useQueryClient } from '@tanstack/react-query'
 
 export default function MetasPage() {
@@ -30,7 +31,8 @@ export default function MetasPage() {
   // la del usuario; crear o aportar antes guardaria el monto en la moneda equivocada
   const { finanzas, finanzasLoaded, formatear, convertir, convertirEntre } = useFinanzas()
   const confirmar = useConfirmar()
-  const { data: metasGuardadas = [], isLoading: loading } = useMetas(user?.id)
+  const { data: metasGuardadas = [], isPending: loading } = useMetas(user?.id)
+  const vacio = !loading && metasGuardadas.length === 0
   // cada meta con sus montos en la moneda actual, lo que falta y el porcentaje
   const metas = useMemo(() => progresoMetas(metasGuardadas, convertir), [metasGuardadas, convertir])
   // el saldo disponible para aportar es el del mes actual (no el que se ve en
@@ -193,13 +195,16 @@ export default function MetasPage() {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Metas de Ahorro</h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">Rastrea tu progreso hacia tus metas financieras</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="flex items-center justify-center sm:justify-start gap-2 w-full sm:w-auto shrink-0 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm whitespace-nowrap"
-        >
-          <Plus className="w-4 h-4" />
-          Crear Meta
-        </button>
+        {/* sin metas, el boton esta en el aviso del centro */}
+        {!vacio && (
+          <button
+            onClick={() => setShowModal(true)}
+            className="flex items-center justify-center sm:justify-start gap-2 w-full sm:w-auto shrink-0 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Crear Meta
+          </button>
+        )}
       </div>
 
       {/* Banners de progreso de metas: 100%, 75% y 50% */}
@@ -259,7 +264,10 @@ export default function MetasPage() {
         )
       })()}
 
-      {/* Summary Card con totales reales */}
+      {/* Summary Card con totales reales; mientras carga o sin metas no se muestra,
+          para no enseñar todo en Q0.00 */}
+      {loading && <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-40" />}
+      {!loading && !vacio && (
       <div className="bg-green-600 text-white rounded-xl p-5 md:p-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
           <div className="flex items-baseline justify-between gap-2 sm:block">
@@ -288,6 +296,7 @@ export default function MetasPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Goals Grid */}
       {loading ? (
@@ -296,10 +305,13 @@ export default function MetasPage() {
             <div key={i} className="bg-white dark:bg-slate-800 rounded-xl p-5 animate-pulse h-52" />
           ))}
         </div>
-      ) : metas.length === 0 ? (
-        <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-sm">
-          No tienes metas de ahorro. ¡Crea la primera!
-        </div>
+      ) : vacio ? (
+        <EstadoVacio
+          icono={Target}
+          titulo="¿Para qué quieres ahorrar?"
+          descripcion="Un viaje, un fondo de emergencia o una compra grande. Define el monto y aquí verás cuánto llevas y cuánto te falta."
+          accion={{ texto: 'Crear meta', onClick: () => setShowModal(true) }}
+        />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {metas.map((meta) => {

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { Search, Trash2, Plus, ArrowUpRight, ArrowDownRight, Receipt, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, Trash2, Plus, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Receipt, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { useConfirmar } from '@/context/ConfirmContext'
@@ -11,6 +11,7 @@ import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useQueryClient } from '@tanstack/react-query'
 import { eliminarTransaccion, obtenerUrlFactura, Transaccion } from '@/lib/transacciones'
 import SelectorMes from '@/components/SelectorMes'
+import EstadoVacio from '@/components/EstadoVacio'
 import {
   agruparPorDia, mensajeDiaSinTransacciones, paginar, rangoMes,
 } from '@/lib/lista-transacciones'
@@ -20,7 +21,9 @@ export default function TransaccionesPage() {
   const { formatear, convertir } = useFinanzas()
   const confirmar = useConfirmar()
   const { mes, anio, mesNombre } = usePeriodo()
-  const { data: transactions = [], isLoading: loading } = useTransaccionesPorMes(user?.id, mes, anio)
+  const { data: transactions = [], isPending: loading, isSuccess: cargadas } = useTransaccionesPorMes(user?.id, mes, anio)
+  // sin movimientos en el mes no hay nada que filtrar ni que sumar
+  const vacio = cargadas && transactions.length === 0
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -125,16 +128,20 @@ export default function TransaccionesPage() {
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <SelectorMes />
-          <Link href="/transacciones/agregar">
-            <button className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm">
-              <Plus className="w-4 h-4" />
-              Agregar Transacción
-            </button>
-          </Link>
+          {/* sin movimientos, el boton esta en el aviso del centro */}
+          {!vacio && (
+            <Link href="/transacciones/agregar">
+              <button className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm">
+                <Plus className="w-4 h-4" />
+                Agregar Transacción
+              </button>
+            </Link>
+          )}
         </div>
       </div>
 
       {/* Filters */}
+      {!vacio && (
       <div className="bg-white dark:bg-slate-800 rounded-xl p-4 flex flex-col sm:flex-row gap-3">
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -194,10 +201,18 @@ export default function TransaccionesPage() {
           )}
         </div>
       </div>
+      )}
 
       {/* Transaction List */}
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-sm">Cargando transacciones...</div>
+      ) : vacio ? (
+        <EstadoVacio
+          icono={ArrowLeftRight}
+          titulo={`Sin movimientos en ${mesNombre} ${anio}`}
+          descripcion="Agrega un ingreso o un gasto, o elige otro mes con las flechas de arriba."
+          accion={{ texto: 'Agregar transacción', href: '/transacciones/agregar' }}
+        />
       ) : filtered.length === 0 ? (
         <div className="text-center py-12 text-slate-400 text-sm">
           {transactions.length === 0
@@ -313,6 +328,7 @@ export default function TransaccionesPage() {
       )}
 
       {/* Summary Footer */}
+      {!loading && !vacio && (
       <div className="bg-white dark:bg-slate-800 rounded-xl p-5 flex justify-between">
         <div>
           <p className="text-slate-500 dark:text-slate-400 text-sm">Total Ingresos</p>
@@ -323,6 +339,7 @@ export default function TransaccionesPage() {
           <p className="text-red-500 font-bold text-xl mt-0.5">{formatear(totalExpenses)}</p>
         </div>
       </div>
+      )}
     </div>
   )
 }

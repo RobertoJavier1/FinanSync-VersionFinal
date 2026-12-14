@@ -5,11 +5,13 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer,
 } from 'recharts'
-import { TrendingUp, TrendingDown, Download } from 'lucide-react'
+import { TrendingUp, TrendingDown, Download, BarChart3 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { MESES } from '@/context/PeriodoContext'
 import { useComparativaMensual, usePromedioCategoria } from '@/hooks/useReportes'
+import { useSaldoTotal } from '@/hooks/useTransacciones'
+import EstadoVacio from '@/components/EstadoVacio'
 import type { FilaComparativaMensual, FilaPromedioCategoria } from '@/lib/reportes'
 
 type Vista = 'mensual' | 'anual'
@@ -71,8 +73,8 @@ export default function ReportesPage() {
   const [exportando, setExportando] = useState(false)
   const contenidoRef = useRef<HTMLDivElement>(null)
 
-  const { data: filasComparativa = [], isLoading: cargandoComparativa } = useComparativaMensual(user?.id, meses)
-  const { data: filasPromedio = [], isLoading: cargandoPromedio } = usePromedioCategoria(user?.id, meses)
+  const { data: filasComparativa = [], isPending: cargandoComparativa, isSuccess: comparativaCargada } = useComparativaMensual(user?.id, meses)
+  const { data: filasPromedio = [], isPending: cargandoPromedio } = usePromedioCategoria(user?.id, meses)
 
   const comparativa = useMemo(
     () => buildComparativa(filasComparativa, vista, convertir),
@@ -88,7 +90,14 @@ export default function ReportesPage() {
   const totalGastos = useMemo(() => comparativa.reduce((s, c) => s + c.gastos, 0), [comparativa])
   const categoriaTop = promedios[0]
 
-  const cargando = cargandoComparativa || cargandoPromedio
+  // el saldo total dice si hay algun movimiento en todo el historial: distingue
+  // una cuenta nueva de alguien sin movimientos en el periodo elegido
+  const { data: filasSaldo = [], isPending: cargandoSaldo, isSuccess: saldoCargado } = useSaldoTotal(user?.id)
+
+  const cargando = cargandoComparativa || cargandoPromedio || cargandoSaldo
+  // se exige que la consulta haya salido bien: si falla, no es que no haya datos
+  const sinDatos = !cargando && comparativaCargada && filasComparativa.length === 0
+  const cuentaNueva = sinDatos && saldoCargado && filasSaldo.length === 0
 
   // arma el pdf dibujando texto/formas con los datos ya calculados (comparativa,
   // promedios), en vez de capturar el dom como imagen
@@ -254,6 +263,8 @@ export default function ReportesPage() {
           </p>
         </div>
 
+        {/* en una cuenta nueva no hay periodos que comparar ni nada que exportar */}
+        {!cuentaNueva && (
         <div className="flex items-center gap-2 flex-wrap">
           {/* selector de periodo */}
           <div className="flex bg-white dark:bg-slate-800 rounded-lg p-1 gap-1">
@@ -291,16 +302,45 @@ export default function ReportesPage() {
 
           <button
             onClick={handleExportar}
-            disabled={exportando || cargando}
+            disabled={exportando || cargando || sinDatos}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-slate-700 dark:hover:bg-slate-600 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             {exportando ? 'Generando...' : 'Exportar PDF'}
           </button>
         </div>
+        )}
       </div>
 
+      {cargando && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-28" />
+            <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-28" />
+            <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-28 col-span-2 md:col-span-1" />
+          </div>
+          <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-80" />
+        </div>
+      )}
+
+      {sinDatos && (cuentaNueva ? (
+        <EstadoVacio
+          icono={BarChart3}
+          titulo="Tus reportes aparecerán aquí"
+          descripcion="Con tus movimientos podrás comparar ingresos y gastos por mes, ver en qué gastas más y descargar un PDF."
+          accion={{ texto: 'Agregar transacción', href: '/transacciones/agregar' }}
+        />
+      ) : (
+        <EstadoVacio
+          icono={BarChart3}
+          titulo={`Sin movimientos en los últimos ${meses} meses`}
+          descripcion={meses < 12 ? 'Elige un periodo más largo arriba o agrega una transacción.' : 'Agrega una transacción para ver tus reportes.'}
+          accion={{ texto: 'Agregar transacción', href: '/transacciones/agregar' }}
+        />
+      ))}
+
       {/* tarjetas resumen + graficas: todo dentro de este div se captura al exportar a PDF */}
+      {!cargando && !sinDatos && (
       <div ref={contenidoRef} className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
@@ -393,6 +433,7 @@ export default function ReportesPage() {
         )}
       </div>
       </div>
+      )}
     </div>
   )
 }
