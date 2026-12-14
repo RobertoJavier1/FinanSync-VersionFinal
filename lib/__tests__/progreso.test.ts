@@ -1,7 +1,7 @@
 // Pruebas de lib/progreso.ts con filas falsas como las que devuelve
 // gasto_por_categoria. No llaman a Supabase.
 import { describe, expect, it } from 'vitest'
-import { progresoMetas, progresoPresupuestos, totalPresupuestos } from '@/lib/progreso'
+import { aporteMensual, progresoMetas, progresoPresupuestos, totalMetas, totalPresupuestos } from '@/lib/progreso'
 
 // tasas fijas hacia GTQ, para que las cuentas den numeros exactos
 const TASAS: Record<string, number> = { GTQ: 1, USD: 8 }
@@ -63,12 +63,40 @@ describe('progresoMetas', () => {
   it('convierte los montos y calcula el porcentaje', () => {
     const meta = { nombre: 'Viaje', objetivo: 1000, actual: 250, monedaOrigen: 'USD' }
     expect(progresoMetas([meta], convertir)).toEqual([
-      { ...meta, objetivoConvertido: 8000, actualConvertido: 2000, porcentaje: 25 },
+      { ...meta, objetivoConvertido: 8000, actualConvertido: 2000, restante: 6000, porcentaje: 25 },
     ])
   })
 
   it('una meta con objetivo 0 queda en 0%', () => {
     const [m] = progresoMetas([{ objetivo: 0, actual: 100, monedaOrigen: 'GTQ' }], convertir)
     expect(m.porcentaje).toBe(0)
+  })
+})
+
+describe('totalMetas', () => {
+  it('suma metas de varias monedas ya convertidas', () => {
+    const metas = progresoMetas([
+      { objetivo: 1000, actual: 250, monedaOrigen: 'GTQ' },
+      { objetivo: 125, actual: 100, monedaOrigen: 'USD' },
+    ], convertir)
+    expect(totalMetas(metas)).toEqual({ objetivo: 2000, ahorrado: 1050, restante: 950, porcentaje: 52.5 })
+  })
+
+  it('sin metas da 0 en todo', () => {
+    expect(totalMetas([])).toEqual({ objetivo: 0, ahorrado: 0, restante: 0, porcentaje: 0 })
+  })
+})
+
+describe('aporteMensual', () => {
+  it('reparte lo que falta entre los meses que quedan', () => {
+    expect(aporteMensual(1000, 90)).toBe(334)
+  })
+
+  it('con menos de un mes pide todo lo que falta', () => {
+    expect(aporteMensual(1000, 5)).toBe(1000)
+  })
+
+  it('sin dias por delante es 0', () => {
+    expect(aporteMensual(1000, 0)).toBe(0)
   })
 })

@@ -11,10 +11,12 @@ const SIMBOLOS: Record<string, string> = {
   MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
 }
 import {
-  agregarMeta, eliminarMeta, agregarContribucion,
+  agregarMeta, eliminarMeta, aportarAMeta,
   Meta, COLORES_META, ICONOS_META, formatearFechaMeta, diasRestantes,
 } from '@/lib/metas'
-import { agregarTransaccion } from '@/lib/transacciones'
+import { aporteMensual, progresoMetas, totalMetas } from '@/lib/progreso'
+import { sumarPorTipo } from '@/lib/resumenes'
+import { isoLocal } from '@/lib/fecha-local'
 import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useMetas } from '@/hooks/useMetas'
 import SelectorIcono from '@/components/SelectorIcono'
@@ -28,7 +30,9 @@ export default function MetasPage() {
   // la del usuario; crear o aportar antes guardaria el monto en la moneda equivocada
   const { finanzas, finanzasLoaded, formatear, convertir, convertirEntre } = useFinanzas()
   const confirmar = useConfirmar()
-  const { data: metas = [], isLoading: loading } = useMetas(user?.id)
+  const { data: metasGuardadas = [], isLoading: loading } = useMetas(user?.id)
+  // cada meta con sus montos en la moneda actual, lo que falta y el porcentaje
+  const metas = useMemo(() => progresoMetas(metasGuardadas, convertir), [metasGuardadas, convertir])
   // el saldo disponible para aportar es el del mes actual (no el que se ve en
   // el selector de mes): solo hacen falta las transacciones de este mes
   const [hoy] = useState(() => new Date())
@@ -50,30 +54,25 @@ export default function MetasPage() {
   const [newColor, setNewColor] = useState(COLORES_META[0])
   const [newIcono, setNewIcono] = useState(ICONOS_META[0])
 
-  // estado del modal de contribucion: que meta se esta editando y cuanto se va a agregar
-  const [contribucionMeta, setContribucionMeta] = useState<Meta | null>(null)
+  // estado del modal de contribucion: a que meta se aporta y cuanto. se guarda el
+  // id y no la meta, para que el modal muestre siempre el monto mas reciente
+  const [contribucionId, setContribucionId] = useState<string | null>(null)
+  const contribucionMeta = metas.find((m) => m.id === contribucionId) ?? null
   const [contribucionMonto, setContribucionMonto] = useState('')
   const [errorContribucion, setErrorContribucion] = useState('')
+  const [aportando, setAportando] = useState(false)
 
-  const ingresosMes = useMemo(() =>
-    transactions
-      .filter((t) => t.tipo === 'income')
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactions, convertir])
-
-  const gastosMes = useMemo(() =>
-    transactions
-      .filter((t) => t.tipo === 'expense')
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
+  const { ingresos: ingresosMes, gastos: gastosMes } = useMemo(() =>
+    sumarPorTipo(
+      transactions.map((t) => ({ tipo: t.tipo, monedaOrigen: t.monedaOrigen, total: t.monto })),
+      convertir,
+    ),
     [transactions, convertir])
 
   const saldoDisponible = Math.max(0, ingresosMes - gastosMes)
 
   // totales para la tarjeta de resumen superior
-  const totalObjetivo = metas.reduce((s, m) => s + convertir(m.objetivo, m.monedaOrigen), 0)
-  const totalAhorrado = metas.reduce((s, m) => s + convertir(m.actual, m.monedaOrigen), 0)
-  const totalRestante = totalObjetivo - totalAhorrado
-  const overallProgress = totalObjetivo > 0 ? (totalAhorrado / totalObjetivo) * 100 : 0
+  const total = totalMetas(metas)
 
   function resetModal() {
     setNewNombre('')
@@ -140,10 +139,7 @@ export default function MetasPage() {
       setErrorContribucion('Ingresa un monto válido')
       return
     }
-    const restante = Math.max(0,
-      convertir(contribucionMeta.objetivo, contribucionMeta.monedaOrigen) -
-      convertir(contribucionMeta.actual, contribucionMeta.monedaOrigen)
-    )
+    const { restante, monedaOrigen } = contribucionMeta
     if (ingresosMes <= 0) {
       setErrorContribucion('No tienes ingresos este mes. Registra un ingreso antes de aportar.')
       return
@@ -160,29 +156,33 @@ export default function MetasPage() {
       setErrorContribucion(`El aporte excede tu saldo disponible este mes (${formatear(saldoDisponible)})`)
       return
     }
-    // el usuario ingresa en su moneda actual; se convierte a la moneda origen de la meta
-    // para que el valor guardado en la base de datos siempre esté en la misma unidad que el objetivo
-    const montoEnMonedaOrigen = convertirEntre(monto, finanzas.moneda, contribucionMeta.monedaOrigen)
-    const nuevoActual = contribucionMeta.actual + montoEnMonedaOrigen
-    await agregarContribucion(contribucionMeta.id, nuevoActual)
-    queryClient.invalidateQueries({ queryKey: ['metas', user!.id] })
+    // sin tasas de cambio, convertirEntre devuelve el monto sin convertir: entre
+    // monedas distintas se guardaria un aporte equivocado
+    if (finanzas.moneda !== monedaOrigen && convertirEntre(1, finanzas.moneda, monedaOrigen) === 1) {
+      setErrorContribucion('No se pudo obtener el tipo de cambio. Recarga la página e intenta de nuevo.')
+      return
+    }
 
-    // registrar el aporte como gasto en transacciones (igual que Android)
-    // para que el saldo disponible se descuente y aparezca en el historial
-    const fechaISO = new Date().toISOString().split('T')[0]
-    await agregarTransaccion(user!.id, {
-      descripcion: `Aporte a la meta ${contribucionMeta.nombre}`,
-      categoria: 'Ahorro',
-      fechaISO,
-      monto,
-      tipo: 'expense',
-      monedaOrigen: finanzas.moneda,
-    })
-    queryClient.invalidateQueries({ queryKey: ['transacciones', user!.id] })
-
-    setContribucionMeta(null)
-    setContribucionMonto('')
+    setAportando(true)
     setErrorContribucion('')
+    try {
+      await aportarAMeta(contribucionMeta.id, {
+        monto,
+        moneda: finanzas.moneda,
+        // el objetivo esta en la moneda en que se creo la meta
+        montoMeta: convertirEntre(monto, finanzas.moneda, monedaOrigen),
+        fechaISO: isoLocal(new Date()),
+      })
+      setContribucionId(null)
+      setContribucionMonto('')
+    } catch (e) {
+      setErrorContribucion(e instanceof Error ? e.message : 'No se pudo guardar el aporte. Intenta de nuevo.')
+    } finally {
+      setAportando(false)
+      // tambien si fallo: la meta pudo cambiar en otra pestaña
+      queryClient.invalidateQueries({ queryKey: ['metas', user!.id] })
+      queryClient.invalidateQueries({ queryKey: ['transacciones', user!.id] })
+    }
   }
 
   return (
@@ -205,16 +205,8 @@ export default function MetasPage() {
       {/* Banners de progreso de metas: 100%, 75% y 50% */}
       {notif.metas && !loading && (() => {
         const completadas = metas.filter((m) => m.completada)
-        const al75 = metas.filter((m) => {
-          if (m.completada) return false
-          const pct = m.objetivo > 0 ? (m.actual / m.objetivo) * 100 : 0
-          return pct >= 75
-        })
-        const al50 = metas.filter((m) => {
-          if (m.completada) return false
-          const pct = m.objetivo > 0 ? (m.actual / m.objetivo) * 100 : 0
-          return pct >= 50 && pct < 75
-        })
+        const al75 = metas.filter((m) => !m.completada && m.porcentaje >= 75)
+        const al50 = metas.filter((m) => !m.completada && m.porcentaje >= 50 && m.porcentaje < 75)
         if (completadas.length === 0 && al75.length === 0 && al50.length === 0) return null
         return (
           <div className="space-y-2">
@@ -239,7 +231,7 @@ export default function MetasPage() {
                   <span className="text-lg leading-none">📈</span>
                   <p className="text-sm font-medium text-blue-700 dark:text-blue-400">
                     {al75.length === 1
-                      ? `"${al75[0].nombre}" está al ${Math.floor((al75[0].actual / al75[0].objetivo) * 100)}% — ¡casi lista!`
+                      ? `"${al75[0].nombre}" está al ${Math.floor(al75[0].porcentaje)}% — ¡casi lista!`
                       : `${al75.length} metas superaron el 75% de su objetivo.`}
                   </p>
                 </div>
@@ -254,7 +246,7 @@ export default function MetasPage() {
                   <span className="text-lg leading-none">💪</span>
                   <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
                     {al50.length === 1
-                      ? `"${al50[0].nombre}" está a la mitad del camino (${Math.floor((al50[0].actual / al50[0].objetivo) * 100)}%).`
+                      ? `"${al50[0].nombre}" está a la mitad del camino (${Math.floor(al50[0].porcentaje)}%).`
                       : `${al50.length} metas superaron el 50% de su objetivo.`}
                   </p>
                 </div>
@@ -272,26 +264,26 @@ export default function MetasPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Monto Total de Metas</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalObjetivo)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.objetivo)}</p>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Total Ahorrado</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalAhorrado)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.ahorrado)}</p>
           </div>
           <div className="flex items-baseline justify-between gap-2 sm:block">
             <p className="text-green-200 text-xs sm:mb-1">Restante</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(totalRestante)}</p>
+            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.restante)}</p>
           </div>
         </div>
         <div>
           <div className="flex justify-between text-xs text-green-200 mb-1.5">
             <span>Progreso General</span>
-            <span>{overallProgress.toFixed(1)}%</span>
+            <span>{total.porcentaje.toFixed(1)}%</span>
           </div>
           <div className="h-2 bg-green-500 rounded-full overflow-hidden">
             <div
               className="h-full bg-white rounded-full transition-all"
-              style={{ width: `${Math.min(overallProgress, 100)}%` }}
+              style={{ width: `${Math.min(total.porcentaje, 100)}%` }}
             />
           </div>
         </div>
@@ -311,12 +303,8 @@ export default function MetasPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {metas.map((meta) => {
-            const objetivoConv = convertir(meta.objetivo, meta.monedaOrigen)
-            const actualConv = convertir(meta.actual, meta.monedaOrigen)
-            const pct = objetivoConv > 0 ? (actualConv / objetivoConv) * 100 : 0
-            const remaining = objetivoConv - actualConv
             const dias = diasRestantes(meta.fechaLimite)
-            const monthlyNeeded = dias > 0 ? Math.ceil(remaining / Math.ceil(dias / 30)) : 0
+            const monthlyNeeded = aporteMensual(meta.restante, dias)
 
             return (
               <div key={meta.id} className="bg-white dark:bg-slate-800 rounded-xl p-5">
@@ -349,12 +337,12 @@ export default function MetasPage() {
                 {/* barra de progreso con el color de la meta */}
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                   <span>Progreso</span>
-                  <span>{Math.min(pct, 100).toFixed(1)}%</span>
+                  <span>{Math.min(meta.porcentaje, 100).toFixed(1)}%</span>
                 </div>
                 <div className="h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden mb-4">
                   <div
                     className="h-full rounded-full transition-all"
-                    style={{ width: `${Math.min(pct, 100)}%`, backgroundColor: meta.colorHex }}
+                    style={{ width: `${Math.min(meta.porcentaje, 100)}%`, backgroundColor: meta.colorHex }}
                   />
                 </div>
 
@@ -374,7 +362,7 @@ export default function MetasPage() {
                 <div className="space-y-1.5 text-xs border-t border-slate-100 dark:border-slate-700 pt-3 mb-4">
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Restante</span>
-                    <span className="text-slate-700 dark:text-slate-200 font-medium">{formatear(Math.max(0, remaining))}</span>
+                    <span className="text-slate-700 dark:text-slate-200 font-medium">{formatear(meta.restante)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500 dark:text-slate-400">Días hasta la fecha límite</span>
@@ -395,7 +383,7 @@ export default function MetasPage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => { setContribucionMeta(meta); setContribucionMonto('') }}
+                    onClick={() => { setContribucionId(meta.id); setContribucionMonto(''); setErrorContribucion('') }}
                     className="w-full py-2.5 text-white rounded-lg font-medium text-sm transition-opacity hover:opacity-90"
                     style={{ backgroundColor: meta.colorHex }}
                   >
@@ -505,7 +493,7 @@ export default function MetasPage() {
           <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-sm shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Agregar Contribución</h3>
-              <button onClick={() => { setContribucionMeta(null); setErrorContribucion('') }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button onClick={() => { setContribucionId(null); setErrorContribucion('') }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -522,10 +510,7 @@ export default function MetasPage() {
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Monto a aportar</span>
               {ingresosMes > 0 && saldoDisponible > 0 && (() => {
-                const restante = Math.max(0,
-                  convertir(contribucionMeta.objetivo, contribucionMeta.monedaOrigen) -
-                  convertir(contribucionMeta.actual, contribucionMeta.monedaOrigen)
-                )
+                const { restante } = contribucionMeta
                 if (restante <= 0) return null
                 const autoMonto = Math.min(restante, saldoDisponible)
                 return (
@@ -562,18 +547,18 @@ export default function MetasPage() {
             )}
             <div className="flex gap-3">
               <button
-                onClick={() => { setContribucionMeta(null); setErrorContribucion('') }}
+                onClick={() => { setContribucionId(null); setErrorContribucion('') }}
                 className="flex-1 py-2.5 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 text-sm"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleContribucion}
-                disabled={!finanzasLoaded || ingresosMes <= 0 || saldoDisponible <= 0}
+                disabled={aportando || !finanzasLoaded || ingresosMes <= 0 || saldoDisponible <= 0}
                 className="flex-1 py-2.5 text-white rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{ backgroundColor: contribucionMeta.colorHex }}
               >
-                Confirmar
+                {aportando ? 'Guardando...' : 'Confirmar'}
               </button>
             </div>
           </div>
