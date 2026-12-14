@@ -57,6 +57,25 @@ export async function getSaldoTotal(): Promise<FilaSaldoTotal[]> {
   }))
 }
 
+export interface FilaGastoCategoria {
+  idCategoria: string
+  monedaOrigen: string
+  total: number
+}
+
+// gasto de un mes por categoria y moneda (migracion 0010), para saber cuanto se
+// lleva gastado de cada presupuesto; se convierte y junta en lib/progreso.ts
+export async function getGastoPorCategoria(mes: number, anio: number): Promise<FilaGastoCategoria[]> {
+  const { data, error } = await supabase.rpc('gasto_por_categoria', { p_anio: anio, p_mes: mes })
+  if (error) throw error
+
+  return (data ?? []).map((row) => ({
+    idCategoria: row.id_categoria,
+    monedaOrigen: row.moneda_origen,
+    total: Number(row.total),
+  }))
+}
+
 export async function getPromedioCategoria(meses: number): Promise<FilaPromedioCategoria[]> {
   const { data, error } = await supabase.rpc('reporte_promedio_categoria', { p_meses: meses })
   if (error) throw error

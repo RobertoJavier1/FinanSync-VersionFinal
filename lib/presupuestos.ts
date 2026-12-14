@@ -9,6 +9,7 @@ import type { NombreIcono } from './iconos'
 export interface Presupuesto {
   id: string
   uid: string
+  idCategoria: string     // para cruzarlo con el gasto por categoria (lib/progreso.ts)
   categoria: string
   limiteMonthly: number   // limite mensual de gasto
   mes: number             // mes numerico (1-12)
@@ -16,7 +17,6 @@ export interface Presupuesto {
   colorHex: string
   icono: string           // nombre de lib/iconos.ts, o un emoji en presupuestos creados antes
   monedaOrigen: string    // moneda activa del usuario al crear el presupuesto
-  spent?: number          // calculado en el cliente a partir de las transacciones
 }
 
 // colores predefinidos disponibles al crear un presupuesto
@@ -54,6 +54,7 @@ export async function getPresupuestos(
   return (respuesta.data ?? []).map((row) => ({
     id: row.id_presupuesto,
     uid: row.id_usuario,
+    idCategoria: row.id_categoria,
     // id_categoria es NOT NULL y borrar la categoría se lleva el presupuesto
     // (ON DELETE CASCADE), así que aquí el nombre siempre debería existir
     categoria: nombrePorId.get(row.id_categoria) ?? '',
@@ -68,7 +69,7 @@ export async function getPresupuestos(
 
 export async function agregarPresupuesto(
   uid: string,
-  data: Omit<Presupuesto, 'id' | 'uid' | 'spent'>,
+  data: Omit<Presupuesto, 'id' | 'uid' | 'idCategoria'>,
 ): Promise<string> {
   const idCategoria = await asegurarCategoria(uid, data.categoria)
 

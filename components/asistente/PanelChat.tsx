@@ -11,6 +11,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getTransaccionesPorMes } from '@/lib/transacciones'
 import { getPresupuestos } from '@/lib/presupuestos'
 import { getMetas, diasRestantes } from '@/lib/metas'
+import { getGastoPorCategoria } from '@/lib/reportes'
+import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -72,12 +74,16 @@ export default function PanelChat({ pregunta = null }: Props) {
         const anio = ahora.getFullYear()
         const mesStr = `${MESES[mes - 1]} ${anio}`
 
-        // solo las transacciones del mes actual, con la misma llave que usa
-        // useTransaccionesPorMes para compartir la cache con las demas paginas
-        const [delMes, presupuestos, metas] = await Promise.all([
+        // solo los datos del mes actual, con las mismas llaves que usan los hooks
+        // (useTransaccionesPorMes, etc.) para compartir la cache con las demas paginas
+        const [delMes, gastos, presupuestos, metas] = await Promise.all([
           queryClient.fetchQuery({
             queryKey: ['transacciones', userId!, mes, anio],
             queryFn: () => getTransaccionesPorMes(userId!, mes, anio),
+          }),
+          queryClient.fetchQuery({
+            queryKey: ['transacciones', userId!, 'por-categoria', mes, anio],
+            queryFn: () => getGastoPorCategoria(mes, anio),
           }),
           queryClient.fetchQuery({
             queryKey: ['presupuestos', userId!, mes, anio],
@@ -101,26 +107,22 @@ export default function PanelChat({ pregunta = null }: Props) {
           .sort((a, b) => b[1] - a[1])
           .map(([nombre, monto]) => ({ nombre, monto }))
 
-        // calcula gasto real por categoría con límite convertido
-        const presupuestosConGasto = presupuestos.map((p) => {
-          const gastado = porCategoria[p.categoria] || 0
-          const limiteConv = convertir(p.limiteMonthly, p.monedaOrigen)
-          const porcentaje = limiteConv > 0 ? Math.round((gastado / limiteConv) * 100) : 0
-          return { categoria: p.categoria, limite: limiteConv, gastado, porcentaje }
-        })
+        // avance de cada presupuesto, con el mismo calculo que la pagina de Presupuestos
+        const presupuestosConGasto = progresoPresupuestos(presupuestos, gastos, convertir).map((p) => ({
+          categoria: p.categoria,
+          limite: p.limite,
+          gastado: p.gastado,
+          porcentaje: Math.round(p.porcentaje),
+        }))
 
         // estado de metas con montos convertidos
-        const metasResumen = metas.map((m) => {
-          const objConv = convertir(m.objetivo, m.monedaOrigen)
-          const actConv = convertir(m.actual, m.monedaOrigen)
-          return {
-            nombre: m.nombre,
-            objetivo: objConv,
-            actual: actConv,
-            porcentaje: objConv > 0 ? Math.round((actConv / objConv) * 100) : 0,
-            diasRestantes: diasRestantes(m.fechaLimite),
-          }
-        })
+        const metasResumen = progresoMetas(metas, convertir).map((m) => ({
+          nombre: m.nombre,
+          objetivo: m.objetivoConvertido,
+          actual: m.actualConvertido,
+          porcentaje: Math.round(m.porcentaje),
+          diasRestantes: diasRestantes(m.fechaLimite),
+        }))
 
         const ctx: ContextoFinanciero = {
           nombre: nombreUsuario || 'Usuario',

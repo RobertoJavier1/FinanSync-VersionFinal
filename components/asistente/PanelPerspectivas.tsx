@@ -16,7 +16,8 @@ import { useTheme } from '@/context/ThemeContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemala'
-import { useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { useGastoPorCategoria, useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 import { serieMensual } from '@/lib/resumenes'
 import type { Transaccion } from '@/lib/transacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
@@ -107,14 +108,23 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const anio = now.getFullYear()
   const mesActual = `${anio}-${String(mes).padStart(2, '0')}`
 
-  // transacciones del mes actual (tarjetas, categorias, presupuestos) y gastos
-  // de los ultimos 6 meses ya sumados en Postgres (grafica de tendencia)
-  const { data: transactions = [], isLoading: loadingTransacciones } = useTransaccionesPorMes(user?.id, mes, anio)
+  // transacciones del mes actual (tarjetas y categorias), gasto del mes por
+  // categoria (presupuestos) y gastos de los ultimos 6 meses (grafica de
+  // tendencia), estos dos ya sumados en Postgres
+  const { data: transactions = [], isLoading: loadingTransacciones, isFetching: refrescandoTransacciones } = useTransaccionesPorMes(user?.id, mes, anio)
+  const { data: gastos = [], isLoading: loadingGastos, isFetching: refrescandoGastos, isError: errorGastos } = useGastoPorCategoria(user?.id, mes, anio)
   const { data: filasPorMes = [], isLoading: loadingPorMes } = useTotalesPorMes(user?.id, 6)
-  const { data: presupuestos = [], isLoading: loadingPresupuestos } = usePresupuestos(user?.id, mes, anio)
-  const { data: metas = [], isLoading: loadingMetas } = useMetas(user?.id)
-  // combina la carga de las tres fuentes, cada una con su propia cache
-  const cargando = loadingTransacciones || loadingPorMes || loadingPresupuestos || loadingMetas
+  const { data: presupuestos = [], isLoading: loadingPresupuestos, isFetching: refrescandoPresupuestos } = usePresupuestos(user?.id, mes, anio)
+  const { data: metas = [], isLoading: loadingMetas, isFetching: refrescandoMetas } = useMetas(user?.id)
+  // combina la carga de todas las fuentes, cada una con su propia cache
+  const cargando = loadingTransacciones || loadingGastos || loadingPorMes || loadingPresupuestos || loadingMetas
+  // true cuando los datos del analisis estan completos y al dia. se espera a que
+  // terminen de refrescarse todos: al agregar un gasto, las transacciones y la
+  // suma por categoria llegan por separado, y pedirlo entre una y otra gastaria
+  // dos analisis. tambien se espera a la moneda del usuario y a las tasas de
+  // cambio, porque antes de que lleguen los montos van en GTQ sin convertir
+  const datosListos = !cargando && !refrescandoTransacciones && !refrescandoGastos &&
+    !refrescandoPresupuestos && !refrescandoMetas && !errorGastos && finanzasLoaded && tasasLoaded
 
   // totales del mes actual convertidos a la moneda preferida del usuario
   const ingresosMes = useMemo(() =>
@@ -137,32 +147,26 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
     return Array.from(cats)
   }, [transactions, mesActual])
 
-  // calcula el gasto real de cada presupuesto a partir de las transacciones del mes
+  // avance de cada presupuesto, se envia a la IA
   const presupuestosConGasto = useMemo(() =>
-    presupuestos.map((p) => {
-      const gastado = transactions
-        .filter((t) => t.tipo === 'expense' && t.categoria.toLowerCase() === p.categoria.toLowerCase() && t.fechaISO?.startsWith(mesActual))
-        .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
-      const limiteConv = convertir(p.limiteMonthly, p.monedaOrigen)
-      const porcentaje = limiteConv > 0 ? Math.round((gastado / limiteConv) * 100) : 0
-      return { categoria: p.categoria, limite: limiteConv, gastado, porcentaje }
-    }),
-    [presupuestos, transactions, mesActual, convertir])
+    progresoPresupuestos(presupuestos, gastos, convertir).map((p) => ({
+      categoria: p.categoria,
+      limite: p.limite,
+      gastado: p.gastado,
+      porcentaje: Math.round(p.porcentaje),
+    })),
+    [presupuestos, gastos, convertir])
 
   // resumen de cada meta con porcentaje y dias restantes, se envia a la IA
   const metasResumen = useMemo(() =>
-    metas.map((m) => {
-      const objConv = convertir(m.objetivo, m.monedaOrigen)
-      const actConv = convertir(m.actual, m.monedaOrigen)
-      return {
-        nombre: m.nombre,
-        objetivo: objConv,
-        actual: actConv,
-        porcentaje: objConv > 0 ? Math.round((actConv / objConv) * 100) : 0,
-        diasRestantes: diasRestantes(m.fechaLimite),
-        completada: m.completada,
-      }
-    }),
+    progresoMetas(metas, convertir).map((m) => ({
+      nombre: m.nombre,
+      objetivo: m.objetivoConvertido,
+      actual: m.actualConvertido,
+      porcentaje: Math.round(m.porcentaje),
+      diasRestantes: diasRestantes(m.fechaLimite),
+      completada: m.completada,
+    })),
     [metas, convertir])
 
   const trendData = useMemo(() =>
@@ -204,10 +208,7 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   } = useQuery({
     queryKey: llavePerspectivas,
     queryFn: () => pedirPerspectivas(payloadIA, false),
-    // se espera tambien a la moneda del usuario y a las tasas de cambio: antes
-    // de que lleguen, los montos van en GTQ sin convertir. pedirlo en ese momento
-    // gastaria un analisis con datos equivocados, y otro mas al llegar los reales
-    enabled: !cargando && !sinDatos && notifLoaded && notif.ia && finanzasLoaded && tasasLoaded,
+    enabled: datosListos && !sinDatos && notifLoaded && notif.ia,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -246,7 +247,11 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
 
   const perspectivas = respuesta?.perspectivas ?? []
   const loadingIA = cargandoQuery || regenerar.isPending
-  const errorIA = regenerar.error?.message ?? errorQuery?.message ?? ''
+  // sin el gasto por categoria los presupuestos irian en 0: se avisa en vez de
+  // pedir un analisis equivocado
+  const errorIA = errorGastos
+    ? 'No se pudieron cargar tus gastos. Recarga la página para intentar de nuevo.'
+    : regenerar.error?.message ?? errorQuery?.message ?? ''
   // el aviso de limite solo vale para el dia en que llego
   const limiteAlcanzado = respuesta?.limiteAlcanzado && respuesta.diaLimite === hoy
     ? respuesta.limiteAlcanzado
@@ -367,7 +372,7 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
             {notif.ia && (
               <button
                 onClick={() => regenerar.mutate()}
-                disabled={loadingIA || cargando || !!limiteAlcanzado}
+                disabled={loadingIA || !datosListos || !!limiteAlcanzado}
                 title={limiteAlcanzado ? 'Ya usaste tus análisis de hoy' : 'Generar un análisis nuevo'}
                 className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 px-3 py-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 disabled:opacity-50 transition-colors"
               >
