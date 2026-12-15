@@ -2,18 +2,25 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell,
-} from 'recharts'
-import { TrendingUp, TrendingDown, Plus, ArrowUpRight, ArrowDownLeft } from 'lucide-react'
+  TrendingUp, TrendingDown, Plus, ArrowUpRight, ArrowDownLeft,
+  ArrowLeftRight, CalendarDays, ChevronRight, Target, Wallet,
+} from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
-import { usePeriodo, MESES } from '@/context/PeriodoContext'
-import { useSaldoTotal, useTotalesPorMes, useTransaccionesPorMes } from '@/hooks/useTransacciones'
+import { usePeriodo } from '@/context/PeriodoContext'
+import { useSaldoTotal, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { SIN_CATEGORIA, type Transaccion } from '@/lib/transacciones'
-import { serieMensual, sumarPorTipo } from '@/lib/resumenes'
+import { sumarPorTipo } from '@/lib/resumenes'
 import SelectorMes from '@/components/SelectorMes'
+import EstadoVacio from '@/components/EstadoVacio'
+
+// lo que se puede hacer despues del primer movimiento, en una cuenta nueva
+const SIGUIENTES_PASOS = [
+  { href: '/presupuesto', icono: Wallet, titulo: 'Crear un presupuesto', descripcion: 'Pon un límite de gasto a una categoría' },
+  { href: '/metas', icono: Target, titulo: 'Crear una meta', descripcion: 'Ahorra para algo que quieres lograr' },
+]
 
 // colores de las 8 categorias que se crean al registrarse (handle_new_user en
 // 0001). los nombres tienen que coincidir exacto, acentos incluidos: antes
@@ -36,9 +43,9 @@ function colorCategoria(nombre: string): string {
   return COLORES_EXTRA[suma % COLORES_EXTRA.length]
 }
 
-// calcula el porcentaje de cada categoria sobre el total de gastos
-function buildCategoryData(transactions: Transaccion[], tipo: 'income' | 'expense', convertir: (monto: number, monedaOrigen: string) => number) {
-  const filtered = transactions.filter((t) => t.tipo === tipo)
+// calcula el monto de cada categoria y su porcentaje sobre el total de gastos
+function buildCategoryData(transactions: Transaccion[], convertir: (monto: number, monedaOrigen: string) => number) {
+  const filtered = transactions.filter((t) => t.tipo === 'expense')
   const total = filtered.reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
   if (total === 0) return []
   const grouped: Record<string, number> = {}
@@ -46,12 +53,13 @@ function buildCategoryData(transactions: Transaccion[], tipo: 'income' | 'expens
     grouped[t.categoria] = (grouped[t.categoria] || 0) + convertir(t.monto, t.monedaOrigen)
   })
   return Object.entries(grouped)
-    .map(([name, value]) => ({
+    .map(([name, monto]) => ({
       name,
-      value: Math.round((value / total) * 100),
+      monto,
+      value: Math.round((monto / total) * 100),
       color: colorCategoria(name),
     }))
-    .sort((a, b) => b.value - a.value)
+    .sort((a, b) => b.monto - a.monto)
     .slice(0, 5)
 }
 
@@ -61,12 +69,16 @@ export default function DashboardPage() {
 
   const { mes, anio, mesNombre, esMesActual } = usePeriodo()
 
-  // Saldo Total y grafica de 6 meses: llegan ya sumados por tipo y moneda desde
-  // Postgres, sin descargar el historial completo
-  const { data: filasSaldo = [] } = useSaldoTotal(user?.id)
-  const { data: filasPorMes = [] } = useTotalesPorMes(user?.id, 6)
-  // transacciones del mes que se esta viendo: tarjetas, pie charts y ultimos movimientos
-  const { data: transactionsMes = [], isLoading: loading } = useTransaccionesPorMes(user?.id, mes, anio)
+  // Saldo Total: llega ya sumado por tipo y moneda desde Postgres, sin descargar
+  // el historial completo
+  const { data: filasSaldo = [], isPending: loadingSaldo, isSuccess: saldoCargado } = useSaldoTotal(user?.id)
+  // transacciones del mes que se esta viendo: tarjetas, grafica y ultimos movimientos
+  const { data: transactionsMes = [], isPending: loadingMes } = useTransaccionesPorMes(user?.id, mes, anio)
+  const loading = loadingSaldo || loadingMes
+
+  // sin ninguna transaccion en todo el historial. se exige que la consulta haya
+  // salido bien: si falla, no se le dice a alguien con datos que empiece de cero
+  const cuentaNueva = !loading && saldoCargado && filasSaldo.length === 0 && transactionsMes.length === 0
 
   const ingresosMes = useMemo(() =>
     transactionsMes
@@ -89,15 +101,7 @@ export default function DashboardPage() {
     return ingresos - gastos
   }, [filasSaldo, convertir])
 
-  const monthlyData   = useMemo(() =>
-    serieMensual(filasPorMes, convertir, new Date()).map((p) => ({
-      mes: MESES[p.mes - 1],
-      ingresos: p.ingresos,
-      gastos: p.gastos,
-    })),
-    [filasPorMes, convertir])
-  const gastoData     = useMemo(() => buildCategoryData(transactionsMes, 'expense', convertir), [transactionsMes, convertir])
-  const ingresoData   = useMemo(() => buildCategoryData(transactionsMes, 'income', convertir), [transactionsMes, convertir])
+  const gastoData = useMemo(() => buildCategoryData(transactionsMes, convertir), [transactionsMes, convertir])
 
   // muestra el primer nombre si existe, si no un saludo generico
   const nombreUsuario = nombre.split(' ')[0] || 'de nuevo'
@@ -109,18 +113,21 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">¡Bienvenido, {nombreUsuario}! 👋</h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
-            Aquí está tu resumen financiero de {mesNombre} {anio}
+            {cuentaNueva ? 'Tu cuenta está lista para empezar' : `Aquí está tu resumen financiero de ${mesNombre} ${anio}`}
           </p>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <SelectorMes />
-          <Link href="/transacciones/agregar">
-            <button className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm">
-              <Plus className="w-4 h-4" />
-              Agregar Transacción
-            </button>
-          </Link>
-        </div>
+        {/* en una cuenta nueva no hay meses que ver, y el boton ya esta en el centro */}
+        {!cuentaNueva && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <SelectorMes />
+            <Link href="/transacciones/agregar">
+              <button className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm">
+                <Plus className="w-4 h-4" />
+                Agregar Transacción
+              </button>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* tarjetas de resumen: muestra skeleton mientras carga */}
@@ -130,6 +137,36 @@ export default function DashboardPage() {
             <div key={i} className="bg-white dark:bg-slate-800 rounded-xl p-5 animate-pulse h-28" />
           ))}
         </div>
+      ) : cuentaNueva ? (
+        <>
+          <EstadoVacio
+            icono={ArrowLeftRight}
+            titulo="Empieza con tu primer movimiento"
+            descripcion="Registra un ingreso o un gasto y aquí verás tu saldo, en qué se va tu dinero y tus últimos movimientos."
+            accion={{ texto: 'Agregar transacción', href: '/transacciones/agregar' }}
+          />
+          <div>
+            <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-3">También puedes</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {SIGUIENTES_PASOS.map(({ href, icono: Icono, titulo, descripcion }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="bg-white dark:bg-slate-800 rounded-xl p-4 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
+                    <Icono className="w-5 h-5 text-slate-600 dark:text-slate-300" aria-hidden />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{titulo}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{descripcion}</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" aria-hidden />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-green-600 text-white rounded-xl p-5">
@@ -194,102 +231,50 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* graficas: area (ultimos 6 meses) y pie (distribucion de gastos) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-          <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4 text-sm">Ingresos vs Gastos</h2>
-          <ResponsiveContainer width="100%" height={190}>
-            <AreaChart data={monthlyData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorIngresos" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#22c55e" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorGastos" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ef4444" stopOpacity={0.15} />
-                  <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="mes" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-              <Tooltip />
-              <Area type="monotone" dataKey="ingresos" stroke="#22c55e" fill="url(#colorIngresos)" strokeWidth={2} name="Ingresos" />
-              <Area type="monotone" dataKey="gastos" stroke="#ef4444" fill="url(#colorGastos)" strokeWidth={2} name="Gastos" />
-            </AreaChart>
-          </ResponsiveContainer>
-          <div className="flex gap-4 mt-1 justify-center">
-            <span className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-4 h-0.5 bg-green-500 inline-block rounded" />
-              Ingresos
-            </span>
-            <span className="flex items-center gap-1.5 text-xs text-slate-500">
-              <span className="w-4 h-0.5 bg-red-500 inline-block rounded" />
-              Gastos
-            </span>
-          </div>
-        </div>
+      {/* con historial pero sin movimientos en el mes elegido: un solo aviso en
+          vez de una grafica y una lista en blanco */}
+      {!loading && !cuentaNueva && transactionsMes.length === 0 && (
+        <EstadoVacio
+          icono={CalendarDays}
+          titulo={`Sin movimientos en ${mesNombre} ${anio}`}
+          descripcion="Elige otro mes con las flechas de arriba o agrega una transacción."
+        />
+      )}
 
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-          <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4 text-sm">Distribución por Categoría</h2>
-          <div className="grid grid-cols-2 gap-2">
-            {/* pie de gastos */}
-            <div>
-              <p className="text-xs font-medium text-red-500 mb-2 text-center">Gastos</p>
-              {gastoData.length === 0 ? (
-                <div className="flex items-center justify-center h-32 text-slate-400 text-xs">Sin datos</div>
-              ) : (
-                <div className="flex flex-col items-center gap-2">
-                  <ResponsiveContainer width="100%" height={130}>
-                    <PieChart>
-                      <Pie data={gastoData} cx="50%" cy="50%" innerRadius={32} outerRadius={55} dataKey="value" paddingAngle={2}>
-                        {gastoData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                      </Pie>
-                      <Tooltip formatter={(value) => `${value}%`} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="w-full space-y-1">
-                    {gastoData.map((item) => (
-                      <div key={item.name} className="flex items-center gap-1.5 text-xs">
-                        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-                        <span className="text-slate-600 dark:text-slate-300 flex-1 truncate">{item.name}</span>
-                        <span className="text-slate-400">{item.value}%</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+      {/* en que se fue el dinero del mes y los ultimos movimientos. la comparacion
+          por meses esta en Reportes */}
+      {!loading && transactionsMes.length > 0 && (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
+        <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4 text-sm">Gastos por categoría</h2>
+        {gastoData.length === 0 ? (
+          <div className="text-slate-400 text-sm text-center py-4">No hay gastos en este mes</div>
+        ) : (
+          <div className="flex items-center gap-4 sm:gap-6">
+            <div className="w-32 sm:w-44 flex-shrink-0">
+              <ResponsiveContainer width="100%" height={176}>
+                <PieChart>
+                  <Pie data={gastoData} cx="50%" cy="50%" innerRadius="55%" outerRadius="95%" dataKey="value" paddingAngle={2} stroke="none">
+                    {gastoData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                  </Pie>
+                  <Tooltip formatter={(value) => `${value}%`} />
+                </PieChart>
+              </ResponsiveContainer>
             </div>
-
-            {/* pie de ingresos */}
-            <div>
-              <p className="text-xs font-medium text-green-600 mb-2 text-center">Ingresos</p>
-              {ingresoData.length === 0 ? (
-                <div className="flex items-center justify-center h-32 text-slate-400 text-xs">Sin datos</div>
-              ) : (
-                <div className="flex flex-col items-center gap-2">
-                  <ResponsiveContainer width="100%" height={130}>
-                    <PieChart>
-                      <Pie data={ingresoData} cx="50%" cy="50%" innerRadius={32} outerRadius={55} dataKey="value" paddingAngle={2}>
-                        {ingresoData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                      </Pie>
-                      <Tooltip formatter={(value) => `${value}%`} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="w-full space-y-1">
-                    {ingresoData.map((item) => (
-                      <div key={item.name} className="flex items-center gap-1.5 text-xs">
-                        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-                        <span className="text-slate-600 dark:text-slate-300 flex-1 truncate">{item.name}</span>
-                        <span className="text-slate-400">{item.value}%</span>
-                      </div>
-                    ))}
+            <div className="flex-1 min-w-0 space-y-2.5">
+              {gastoData.map((item) => (
+                <div key={item.name} className="flex items-start gap-2 text-sm">
+                  <span className="w-2.5 h-2.5 mt-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-slate-700 dark:text-slate-200 truncate">{item.name}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{formatear(item.monto)}</p>
                   </div>
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">{item.value}%</span>
                 </div>
-              )}
+              ))}
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* ultimas 4 transacciones como vista rapida antes de ir a la pagina completa */}
@@ -304,11 +289,6 @@ export default function DashboardPage() {
             </button>
           </Link>
         </div>
-        {loading ? (
-          <div className="text-slate-400 text-sm text-center py-4">Cargando...</div>
-        ) : transactionsMes.length === 0 ? (
-          <div className="text-slate-400 text-sm text-center py-4">No hay transacciones en este mes</div>
-        ) : (
           <div className="space-y-3">
             {transactionsMes.slice(0, 4).map((t) => (
               <div key={t.id} className="flex items-center gap-3">
@@ -328,26 +308,9 @@ export default function DashboardPage() {
               </div>
             ))}
           </div>
-        )}
       </div>
-
-      {/* banner de ia con enlace al asistente (pestaña de perspectivas) */}
-      <div className="bg-blue-600 rounded-xl p-5 flex items-start gap-4">
-        <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center flex-shrink-0 text-lg">
-          🤖
-        </div>
-        <div className="flex-1">
-          <h3 className="text-white font-semibold text-sm">Perspectiva Financiera IA</h3>
-          <p className="text-blue-100 text-xs mt-1 leading-relaxed">
-            Abre el Asistente IA para ver un análisis personalizado de tus finanzas y preguntarle lo que quieras.
-          </p>
-          <Link href="/asistente">
-            <button className="mt-3 bg-white text-blue-600 text-xs font-semibold px-4 py-1.5 rounded-lg hover:bg-blue-50 transition-colors">
-              Abrir Asistente
-            </button>
-          </Link>
-        </div>
       </div>
+      )}
     </div>
   )
 }

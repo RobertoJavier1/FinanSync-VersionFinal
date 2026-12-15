@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Plus, Trash2, X, TrendingDown, AlertTriangle } from 'lucide-react'
+import { Plus, Trash2, X, TrendingDown, AlertTriangle, Wallet } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
@@ -19,6 +19,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import SelectorMes from '@/components/SelectorMes'
 import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
+import EstadoVacio from '@/components/EstadoVacio'
 
 export default function PresupuestoPage() {
   const { user } = useAuth()
@@ -29,11 +30,12 @@ export default function PresupuestoPage() {
   const confirmar = useConfirmar()
   const { mes, anio, mesNombre } = usePeriodo()
 
-  const { data: presupuestos = [], isLoading: loadingPresupuestos } = usePresupuestos(user?.id, mes, anio)
+  const { data: presupuestos = [], isPending: loadingPresupuestos } = usePresupuestos(user?.id, mes, anio)
   // gasto del mes ya sumado en Postgres por categoria y moneda
-  const { data: gastos = [], isLoading: loadingGastos } = useGastoPorCategoria(user?.id, mes, anio)
+  const { data: gastos = [], isPending: loadingGastos } = useGastoPorCategoria(user?.id, mes, anio)
   // se esperan los dos para no mostrar por un momento los presupuestos en 0
   const loading = loadingPresupuestos || loadingGastos
+  const vacio = !loading && presupuestos.length === 0
   const queryClient = useQueryClient()
   const [bannerCerrado, setBannerCerrado] = useState(false)
   const [showModal, setShowModal] = useState(false)
@@ -152,13 +154,16 @@ export default function PresupuestoPage() {
         </div>
         <div className="flex items-center justify-between gap-3 sm:justify-start shrink-0">
           <SelectorMes />
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            Crear Presupuesto
-          </button>
+          {/* sin presupuestos, el boton esta en el aviso del centro */}
+          {!vacio && (
+            <button
+              onClick={() => setShowModal(true)}
+              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Crear Presupuesto
+            </button>
+          )}
         </div>
       </div>
 
@@ -182,7 +187,10 @@ export default function PresupuestoPage() {
         )
       })()}
 
-      {/* Summary Card con totales reales */}
+      {/* Summary Card con totales reales; mientras carga o sin presupuestos no se
+          muestra, para no enseñar todo en Q0.00 */}
+      {loading && <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-40" />}
+      {!loading && !vacio && (
       <div className="bg-green-600 text-white rounded-xl p-5 md:p-6">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
           <div className="flex items-baseline justify-between gap-2 sm:block">
@@ -211,6 +219,7 @@ export default function PresupuestoPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Budget Grid */}
       {loading ? (
@@ -219,10 +228,13 @@ export default function PresupuestoPage() {
             <div key={i} className="bg-white dark:bg-slate-800 rounded-xl p-5 animate-pulse h-36" />
           ))}
         </div>
-      ) : presupuestosConGasto.length === 0 ? (
-        <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-sm">
-          No tienes presupuestos para {mesNombre}. ¡Crea el primero!
-        </div>
+      ) : vacio ? (
+        <EstadoVacio
+          icono={Wallet}
+          titulo={`Sin presupuestos en ${mesNombre} ${anio}`}
+          descripcion="Elige una categoría y cuánto quieres gastar como máximo en el mes. Aquí verás cuánto llevas y cuánto te queda."
+          accion={{ texto: 'Crear presupuesto', onClick: () => setShowModal(true) }}
+        />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {presupuestosConGasto.map((budget) => {

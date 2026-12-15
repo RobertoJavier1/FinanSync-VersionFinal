@@ -2,13 +2,12 @@
 //hooks para las transacciones de un usuario
 //
 // ninguno descarga el historial completo: la lista es siempre de un mes, y el
-// saldo total y la serie de 6 meses llegan ya sumados desde Postgres. todas las
+// saldo total y el gasto por categoria llegan ya sumados desde Postgres. todas las
 // llaves empiezan con ['transacciones', userId] para que invalidar ese prefijo
-// (al borrar o editar) refresque tambien el saldo y las graficas
+// (al borrar o editar) refresque tambien esos totales
 import { useQuery } from '@tanstack/react-query'
 import { getTransaccionesPorMes } from '@/lib/transacciones'
-import { getComparativaMensual, getGastoPorCategoria, getSaldoTotal } from '@/lib/reportes'
-import { mesesAPedir } from '@/lib/resumenes'
+import { getGastoPorCategoria, getSaldoTotal } from '@/lib/reportes'
 
 // trae solo las transacciones del mes/anio indicado, en vez del historial completo
 export function useTransaccionesPorMes(userId: string | undefined, mes: number, anio: number) {
@@ -35,16 +34,6 @@ export function useGastoPorCategoria(userId: string | undefined, mes: number, an
   return useQuery({
     queryKey: ['transacciones', userId, 'por-categoria', mes, anio],
     queryFn: () => getGastoPorCategoria(mes, anio),
-    enabled: !!userId,
-  })
-}
-
-// totales por mes, tipo y moneda de los ultimos `meses` meses (para las graficas);
-// se arman con serieMensual de lib/resumenes, que descarta el mes extra
-export function useTotalesPorMes(userId: string | undefined, meses: number) {
-  return useQuery({
-    queryKey: ['transacciones', userId, 'por-mes', meses],
-    queryFn: () => getComparativaMensual(mesesAPedir(meses)),
     enabled: !!userId,
   })
 }
