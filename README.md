@@ -136,6 +136,7 @@ Las migraciones nuevas se prueban primero en `finansync-dev` y solo después se 
    - `0008_resumen_saldo_total.sql` — función `resumen_saldo_total`: total de ingresos y gastos de todo el historial por moneda, para el Saldo Total del Panel sin descargar todas las transacciones.
    - `0009_limite_perspectivas.sql` — tabla `perspectivas_guardadas` (último análisis de cada usuario, para no volver a llamar a Gemini si los datos no cambiaron) y límite de 5 análisis nuevos de Perspectivas IA por día en `consumir_uso_ia`.
    - `0010_gasto_por_categoria.sql` — función `gasto_por_categoria`: gasto de un mes por categoría y moneda, para el avance de los presupuestos.
+   - `0011_aportar_a_meta.sql` — función `aportar_a_meta`: suma el aporte a la meta y registra el gasto en Ahorro en un solo paso.
 2. **Authentication → Providers → Email** ✅ (en `finansync-dev` conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
 3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console. Cada proyecto tiene su propio cliente OAuth (`FinanSyncWeb` para producción, `FinanSync Dev` para desarrollo), con el callback de su proyecto como URI de redireccionamiento.
 4. **Authentication → URL Configuration → Redirect URLs**, agregar:

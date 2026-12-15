@@ -39,6 +39,7 @@ export interface ProgresoPresupuesto {
 export interface ProgresoMeta {
   objetivoConvertido: number
   actualConvertido: number
+  restante: number // lo que falta, nunca negativo
   porcentaje: number
 }
 
@@ -86,17 +87,41 @@ export function totalPresupuestos(
   return { limite, gastado, restante: limite - gastado, porcentaje: calcularPorcentaje(gastado, limite) }
 }
 
-// agrega a cada meta sus montos convertidos y el porcentaje. El porcentaje sale
+// agrega a cada meta sus montos convertidos, lo que falta y el porcentaje. El porcentaje sale
 // de los montos originales: los dos estan en la misma moneda, asi que no depende
 // de las tasas de cambio
 export function progresoMetas<M extends DatosMeta>(
   metas: M[],
   convertir: Convertir,
 ): (M & ProgresoMeta)[] {
-  return metas.map((m) => ({
-    ...m,
-    objetivoConvertido: convertir(m.objetivo, m.monedaOrigen),
-    actualConvertido: convertir(m.actual, m.monedaOrigen),
-    porcentaje: calcularPorcentaje(m.actual, m.objetivo),
-  }))
+  return metas.map((m) => {
+    const objetivoConvertido = convertir(m.objetivo, m.monedaOrigen)
+    const actualConvertido = convertir(m.actual, m.monedaOrigen)
+    return {
+      ...m,
+      objetivoConvertido,
+      actualConvertido,
+      restante: Math.max(0, objetivoConvertido - actualConvertido),
+      porcentaje: calcularPorcentaje(m.actual, m.objetivo),
+    }
+  })
+}
+
+// suma de todas las metas, para la tarjeta de resumen
+export function totalMetas(
+  metas: Pick<ProgresoMeta, 'objetivoConvertido' | 'actualConvertido'>[],
+): { objetivo: number; ahorrado: number; restante: number; porcentaje: number } {
+  let objetivo = 0
+  let ahorrado = 0
+  for (const m of metas) {
+    objetivo += m.objetivoConvertido
+    ahorrado += m.actualConvertido
+  }
+  return { objetivo, ahorrado, restante: objetivo - ahorrado, porcentaje: calcularPorcentaje(ahorrado, objetivo) }
+}
+
+// cuanto hay que ahorrar al mes para llegar a tiempo, redondeado hacia arriba.
+// 0 si la meta ya vencio o no tiene fecha limite
+export function aporteMensual(restante: number, dias: number): number {
+  return dias > 0 ? Math.ceil(restante / Math.ceil(dias / 30)) : 0
 }

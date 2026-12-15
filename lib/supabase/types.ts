@@ -228,6 +228,17 @@ export interface Database {
           total: number
         }[]
       }
+      // migracion 0011
+      aportar_a_meta: {
+        Args: {
+          p_id_meta: string
+          p_monto: number
+          p_moneda: string
+          p_monto_meta: number
+          p_fecha: string
+        }
+        Returns: number
+      }
       // migracion 0010
       gasto_por_categoria: {
         Args: { p_anio: number; p_mes: number }

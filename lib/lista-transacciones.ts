@@ -4,6 +4,8 @@
 // las necesitan completas); esto solo decide cuáles se ven a la vez y con qué
 // título de día. Son funciones puras para poder probarlas sin React.
 
+import { isoLocal } from './fecha-local'
+
 export const POR_PAGINA = 20
 
 export interface Pagina<T> {
@@ -36,11 +38,6 @@ export function paginar<T>(items: T[], pagina: number, porPagina = POR_PAGINA): 
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-
-// fecha local de `d` como "YYYY-MM-DD", sin pasar por UTC
-function isoLocal(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 // "Hoy", "Ayer" o "Lunes 8 dic". La fecha se arma con sus números y no con
 // new Date("YYYY-MM-DD"), que la tomaría como UTC y en Guatemala caería en el

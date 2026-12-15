@@ -84,18 +84,32 @@ export async function agregarMeta(
   return row.id_meta
 }
 
-// `completada` no se guarda: al volver a leer la meta se recalcula desde
-// monto_actual, así que aquí basta con actualizar el monto.
-export async function agregarContribucion(
-  id: string,
-  nuevoActual: number,
+// Suma el aporte a la meta y lo registra como gasto en la categoría Ahorro, los
+// dos en un solo paso dentro de Postgres (migración 0011): se guardan ambos o
+// ninguno.
+export async function aportarAMeta(
+  idMeta: string,
+  aporte: {
+    monto: number      // lo que escribió el usuario, en su moneda
+    moneda: string
+    montoMeta: number  // el mismo monto en la moneda de la meta
+    fechaISO: string   // día del usuario, "YYYY-MM-DD"
+  },
 ): Promise<void> {
-  const { error } = await supabase
-    .from('metas')
-    .update({ monto_actual: nuevoActual })
-    .eq('id_meta', id)
+  const { error } = await supabase.rpc('aportar_a_meta', {
+    p_id_meta: idMeta,
+    p_monto: aporte.monto,
+    p_moneda: aporte.moneda,
+    p_monto_meta: aporte.montoMeta,
+    p_fecha: aporte.fechaISO,
+  })
 
-  if (error) throw error
+  if (error) {
+    // P0001 = raise exception: son los mensajes de la función, escritos para el usuario
+    if (error.code === 'P0001') throw new Error(`${error.message}.`)
+    console.error('Error al guardar el aporte:', error.message)
+    throw new Error('No se pudo guardar el aporte. Intenta de nuevo.')
+  }
 }
 
 export async function eliminarMeta(id: string): Promise<void> {

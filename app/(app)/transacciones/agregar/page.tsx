@@ -8,11 +8,12 @@ import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones'
 import { validarImagenFactura } from '@/lib/validar-imagen'
+import { isoLocal } from '@/lib/fecha-local'
 
 const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
 
 function hoyISO() {
-  return new Date().toISOString().split('T')[0]
+  return isoLocal(new Date())
 }
 
 interface FacturaExtraida {
