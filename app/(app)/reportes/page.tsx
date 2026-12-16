@@ -12,64 +12,16 @@ import { MESES } from '@/context/PeriodoContext'
 import { useComparativaMensual, usePromedioCategoria } from '@/hooks/useReportes'
 import { useSaldoTotal } from '@/hooks/useTransacciones'
 import EstadoVacio from '@/components/EstadoVacio'
-import type { FilaComparativaMensual, FilaPromedioCategoria } from '@/lib/reportes'
-
-type Vista = 'mensual' | 'anual'
+import { comparativaPorPeriodo, promediosPorCategoria, type VistaComparativa } from '@/lib/calculos-reportes'
 
 const OPCIONES_MESES = [3, 6, 12] as const
-
-// agrupa la comparativa por mes o por año, convirtiendo cada fila a la
-// moneda activa antes de sumar (las filas llegan separadas por moneda_origen)
-function buildComparativa(
-  filas: FilaComparativaMensual[],
-  vista: Vista,
-  convertir: (monto: number, monedaOrigen: string) => number,
-) {
-  const acc = new Map<string, { anio: number; mes: number; ingresos: number; gastos: number }>()
-
-  for (const f of filas) {
-    const key = vista === 'mensual' ? `${f.anio}-${f.mes}` : `${f.anio}`
-    const entry = acc.get(key) ?? { anio: f.anio, mes: f.mes, ingresos: 0, gastos: 0 }
-    const monto = convertir(f.total, f.monedaOrigen)
-    if (f.tipo === 'income') entry.ingresos += monto
-    else entry.gastos += monto
-    acc.set(key, entry)
-  }
-
-  return Array.from(acc.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, v]) => ({
-      label: vista === 'mensual' ? `${MESES[v.mes - 1]} ${v.anio}` : `${v.anio}`,
-      ingresos: Math.round(v.ingresos * 100) / 100,
-      gastos: Math.round(v.gastos * 100) / 100,
-    }))
-}
-
-// junta las filas de promedio por categoria entre monedas distintas
-function buildPromedios(
-  filas: FilaPromedioCategoria[],
-  convertir: (monto: number, monedaOrigen: string) => number,
-) {
-  const acc = new Map<string, { promedio: number; total: number }>()
-
-  for (const f of filas) {
-    const entry = acc.get(f.categoria) ?? { promedio: 0, total: 0 }
-    entry.promedio += convertir(f.promedioMensual, f.monedaOrigen)
-    entry.total += convertir(f.totalGastado, f.monedaOrigen)
-    acc.set(f.categoria, entry)
-  }
-
-  return Array.from(acc.entries())
-    .map(([categoria, v]) => ({ categoria, ...v }))
-    .sort((a, b) => b.promedio - a.promedio)
-}
 
 export default function ReportesPage() {
   const { user } = useAuth()
   const { convertir, formatear } = useFinanzas()
 
   const [meses, setMeses] = useState<number>(6)
-  const [vista, setVista] = useState<Vista>('mensual')
+  const [vista, setVista] = useState<VistaComparativa>('mensual')
   const [exportando, setExportando] = useState(false)
   const contenidoRef = useRef<HTMLDivElement>(null)
 
@@ -77,12 +29,16 @@ export default function ReportesPage() {
   const { data: filasPromedio = [], isPending: cargandoPromedio } = usePromedioCategoria(user?.id, meses)
 
   const comparativa = useMemo(
-    () => buildComparativa(filasComparativa, vista, convertir),
+    () => comparativaPorPeriodo(filasComparativa, vista, convertir).map((p) => ({
+      label: vista === 'mensual' ? `${MESES[p.mes - 1]} ${p.anio}` : `${p.anio}`,
+      ingresos: p.ingresos,
+      gastos: p.gastos,
+    })),
     [filasComparativa, vista, convertir],
   )
 
   const promedios = useMemo(
-    () => buildPromedios(filasPromedio, convertir),
+    () => promediosPorCategoria(filasPromedio, convertir),
     [filasPromedio, convertir],
   )
 
