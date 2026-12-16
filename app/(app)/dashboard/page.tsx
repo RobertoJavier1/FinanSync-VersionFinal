@@ -168,10 +168,10 @@ export default function DashboardPage() {
           </div>
         </>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-green-600 text-white rounded-xl p-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="tarjeta-monto bg-green-600 text-white rounded-xl p-5">
             <p className="text-green-100 text-xs mb-1">Saldo Total</p>
-            <p className="text-xl md:text-3xl font-bold">
+            <p className="monto-tarjeta [--monto-max:1.875rem]">
               {formatear(saldoTotal)}
             </p>
             <p className="text-green-200 text-xs mt-2 flex items-center gap-1">
@@ -183,9 +183,9 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="bg-blue-600 text-white rounded-xl p-5">
+          <div className="tarjeta-monto bg-blue-600 text-white rounded-xl p-5">
             <p className="text-blue-100 text-xs mb-1">Saldo del Mes</p>
-            <p className="text-xl md:text-3xl font-bold">
+            <p className="monto-tarjeta [--monto-max:1.875rem]">
               {formatear(saldoMes)}
             </p>
             <p className="text-blue-200 text-xs mt-2 flex items-center gap-1">
@@ -199,34 +199,31 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-slate-500 text-xs mb-1">Ingresos</p>
-                <p className="text-2xl font-bold text-slate-800 dark:text-white">
-                  {formatear(ingresosMes)}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">{esMesActual ? 'Este mes' : mesNombre}</p>
-              </div>
-              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
+          {/* titulo e icono arriba y el monto debajo, a todo el ancho de la tarjeta */}
+          <div className="tarjeta-monto bg-white dark:bg-slate-800 rounded-xl p-5">
+            <div className="flex justify-between items-start gap-2 mb-1">
+              <p className="text-slate-500 text-xs">Ingresos</p>
+              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0">
                 <ArrowUpRight className="w-4 h-4 text-green-600" />
               </div>
             </div>
+            <p className="monto-tarjeta text-slate-800 dark:text-white">
+              {formatear(ingresosMes)}
+            </p>
+            <p className="text-slate-400 text-xs mt-1">{esMesActual ? 'Este mes' : mesNombre}</p>
           </div>
 
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-slate-500 text-xs mb-1">Gastos</p>
-                <p className="text-2xl font-bold text-slate-800 dark:text-white">
-                  {formatear(gastosMes)}
-                </p>
-                <p className="text-slate-400 text-xs mt-1">{esMesActual ? 'Este mes' : mesNombre}</p>
-              </div>
-              <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center">
+          <div className="tarjeta-monto bg-white dark:bg-slate-800 rounded-xl p-5">
+            <div className="flex justify-between items-start gap-2 mb-1">
+              <p className="text-slate-500 text-xs">Gastos</p>
+              <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center flex-shrink-0">
                 <ArrowDownLeft className="w-4 h-4 text-red-500" />
               </div>
             </div>
+            <p className="monto-tarjeta text-slate-800 dark:text-white">
+              {formatear(gastosMes)}
+            </p>
+            <p className="text-slate-400 text-xs mt-1">{esMesActual ? 'Este mes' : mesNombre}</p>
           </div>
         </div>
       )}
@@ -267,7 +264,7 @@ export default function DashboardPage() {
                   <span className="w-2.5 h-2.5 mt-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
                   <div className="flex-1 min-w-0">
                     <p className="text-slate-700 dark:text-slate-200 truncate">{item.name}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{formatear(item.monto)}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">{formatear(item.monto)}</p>
                   </div>
                   <span className="text-slate-500 dark:text-slate-400 font-medium">{item.value}%</span>
                 </div>

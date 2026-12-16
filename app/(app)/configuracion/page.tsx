@@ -376,7 +376,7 @@ export default function ConfiguracionPage() {
                     }
                   }}
                   disabled={saving}
-                  className="flex items-center justify-center gap-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+                  className="flex items-center justify-center gap-2 w-full sm:w-auto bg-green-500 hover:bg-green-600 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   Guardar cambios
@@ -475,7 +475,7 @@ export default function ConfiguracionPage() {
                     <button
                       onClick={cambiarContrasena}
                       disabled={saving || !passActual || !passNueva || !passConfirmar}
-                      className="flex items-center justify-center gap-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+                      className="flex items-center justify-center gap-2 w-full sm:w-auto bg-green-500 hover:bg-green-600 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
                     >
                       {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                       Cambiar contraseña
@@ -640,7 +640,7 @@ export default function ConfiguracionPage() {
                     }
                   }}
                   disabled={saving || guardandoCategoria || moneda === finanzas.moneda}
-                  className="flex items-center justify-center gap-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
+                  className="flex items-center justify-center gap-2 w-full sm:w-auto bg-green-500 hover:bg-green-600 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   Guardar moneda

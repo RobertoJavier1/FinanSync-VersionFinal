@@ -152,7 +152,8 @@ export default function PresupuestoPage() {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Gestión de Presupuestos</h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">Rastrea y administra tus presupuestos de {mesNombre}</p>
         </div>
-        <div className="flex items-center justify-between gap-3 sm:justify-start shrink-0">
+        {/* flex-wrap: en telefono el boton baja debajo del selector de mes, como en Panel y Transacciones */}
+        <div className="flex items-center gap-3 flex-wrap">
           <SelectorMes />
           {/* sin presupuestos, el boton esta en el aviso del centro */}
           {!vacio && (
@@ -192,18 +193,18 @@ export default function PresupuestoPage() {
       {loading && <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-40" />}
       {!loading && !vacio && (
       <div className="bg-green-600 text-white rounded-xl p-5 md:p-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Presupuesto Total</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.limite)}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 lg:gap-4 mb-5">
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Presupuesto Total</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.limite)}</p>
           </div>
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Total Gastado</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.gastado)}</p>
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Total Gastado</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.gastado)}</p>
           </div>
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Restante</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.restante)}</p>
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Restante</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.restante)}</p>
           </div>
         </div>
         <div>
