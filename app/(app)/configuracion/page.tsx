@@ -27,7 +27,7 @@ export default function ConfiguracionPage() {
   const { tema, setTema } = useTheme()
   const { notif, guardar: guardarNotif } = useNotif()
   const confirmar = useConfirmar()
-  const { finanzas, finanzasLoaded, guardar: guardarFinanzas } = useFinanzas()
+  const { finanzas, finanzasLoaded, finanzasError, guardar: guardarFinanzas } = useFinanzas()
   const [activeTab, setActiveTab] = useState('perfil')
   const [saving, setSaving] = useState(false)
   const [mensaje, setMensaje] = useState<Mensaje | null>(null)
@@ -523,7 +523,12 @@ export default function ConfiguracionPage() {
               {/* el formulario espera a que lleguen los datos reales: antes mostraba
                   los valores por defecto del contexto y, si el usuario editaba
                   en ese momento, la carga le borraba los cambios */}
-              {!finanzasLoaded ? (
+              {finanzasError ? (
+                // el aviso de arriba (AvisoFinanzas) tiene el boton para reintentar
+                <p className="text-sm text-slate-500 dark:text-slate-400 py-6">
+                  No se pudieron cargar tus preferencias. Usa &quot;Reintentar&quot; en el aviso de arriba.
+                </p>
+              ) : !finanzasLoaded ? (
                 <div className="flex items-center gap-2 text-sm text-slate-400 py-6">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Cargando preferencias...
