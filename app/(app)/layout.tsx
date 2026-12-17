@@ -8,6 +8,7 @@ import { FinanzasProvider } from '@/context/FinanzasContext'
 import { PeriodoProvider } from '@/context/PeriodoContext'
 import { ConfirmProvider } from '@/context/ConfirmContext'
 import Sidebar from '@/components/layout/Sidebar'
+import AvisoFinanzas from '@/components/AvisoFinanzas'
 
 // layout protegido: todas las rutas dentro de (app) requieren sesion activa
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -39,6 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <main className="flex-1 overflow-y-auto">
         <FinanzasProvider>
+          <AvisoFinanzas />
           <PeriodoProvider>
             <NotifProvider>
               <ConfirmProvider>

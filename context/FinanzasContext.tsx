@@ -25,6 +25,10 @@ export interface FinanzasState {
 interface FinanzasContextValue {
   finanzas: FinanzasState
   finanzasLoaded: boolean  // true cuando ya se cargo la configuracion desde la base de datos
+  // true si la carga fallo. finanzasLoaded sigue en false, asi que guardar() no
+  // deja pisar la moneda del usuario con los valores por defecto
+  finanzasError: boolean
+  recargarFinanzas: () => void  // vuelve a intentar la carga despues de un error
   // true cuando termino la peticion de tasas de cambio, haya salido bien o mal.
   // antes de eso convertir() devuelve los montos sin convertir
   tasasLoaded: boolean
@@ -41,6 +45,8 @@ interface FinanzasContextValue {
 const FinanzasContext = createContext<FinanzasContextValue>({
   finanzas: { moneda: 'GTQ', categorias: CATEGORIAS_DEFAULT },
   finanzasLoaded: false,
+  finanzasError: false,
+  recargarFinanzas: () => {},
   tasasLoaded: false,
   guardar: async () => {},
   convertir: (monto) => monto,
@@ -55,6 +61,9 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
     categorias: CATEGORIAS_DEFAULT,
   })
   const [finanzasLoaded, setFinanzasLoaded] = useState(false)
+  const [finanzasError, setFinanzasError] = useState(false)
+  // sube con cada reintento para que el efecto de carga vuelva a correr
+  const [intentoCarga, setIntentoCarga] = useState(0)
   // las paginas trabajan con nombres de categoria, pero para borrarlas hace
   // falta su id_categoria: este mapa guarda la correspondencia
   const [idsPorNombre, setIdsPorNombre] = useState<Map<string, string>>(new Map())
@@ -75,8 +84,11 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
       getCategorias(user.id),
     ])
       .then(([perfil, categorias]) => {
-        if (perfil.error) console.error(perfil.error)
+        // supabase no lanza en un error de consulta, lo devuelve: se trata
+        // igual que un fallo de red
+        if (perfil.error) throw perfil.error
         setFinanzas({
+          // sin fila todavia (data null, sin error) la moneda por defecto es valida
           moneda: perfil.data?.moneda ?? 'GTQ',
           // una lista vacía es una elección válida del usuario, no se rellena
           categorias: categorias.map((c) => c.nombre),
@@ -85,10 +97,17 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
         setFinanzasLoaded(true)
       })
       .catch((e) => {
+        // no se marca como cargada: `finanzas` sigue con GTQ y las categorias
+        // por defecto, y guardar() con eso cambiaria la moneda real del usuario
         console.error(e)
-        setFinanzasLoaded(true)
+        setFinanzasError(true)
       })
-  }, [user])
+  }, [user, intentoCarga])
+
+  const recargarFinanzas = useCallback(() => {
+    setFinanzasError(false)
+    setIntentoCarga((n) => n + 1)
+  }, [])
 
   // obtiene las tasas de cambio actuales desde la API interna de Next.js
   // se llama una sola vez al montar el proveedor
@@ -171,7 +190,7 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, tasasLoaded, guardar, convertir, convertirEntre, formatear }}>
+    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, finanzasError, recargarFinanzas, tasasLoaded, guardar, convertir, convertirEntre, formatear }}>
       {children}
     </FinanzasContext.Provider>
   )
