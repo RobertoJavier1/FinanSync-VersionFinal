@@ -299,28 +299,25 @@ export default function ReportesPage() {
       {!cargando && !sinDatos && (
       <div ref={contenidoRef} className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-slate-500 text-xs mb-1">Ingresos del periodo</p>
-              <p className="text-xl font-bold text-slate-800 dark:text-white">{formatear(totalIngresos)}</p>
-            </div>
+        {/* titulo e icono arriba y el monto debajo, a todo el ancho de la tarjeta */}
+        <div className="tarjeta-monto bg-white dark:bg-slate-800 rounded-xl p-5">
+          <div className="flex justify-between items-start gap-2 mb-1">
+            <p className="text-slate-500 text-xs">Ingresos del periodo</p>
             <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center flex-shrink-0">
               <TrendingUp className="w-4 h-4 text-green-600" />
             </div>
           </div>
+          <p className="monto-tarjeta [--monto-max:1.25rem] text-slate-800 dark:text-white">{formatear(totalIngresos)}</p>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-slate-500 text-xs mb-1">Gastos del periodo</p>
-              <p className="text-xl font-bold text-slate-800 dark:text-white">{formatear(totalGastos)}</p>
-            </div>
+        <div className="tarjeta-monto bg-white dark:bg-slate-800 rounded-xl p-5">
+          <div className="flex justify-between items-start gap-2 mb-1">
+            <p className="text-slate-500 text-xs">Gastos del periodo</p>
             <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center flex-shrink-0">
               <TrendingDown className="w-4 h-4 text-red-500" />
             </div>
           </div>
+          <p className="monto-tarjeta [--monto-max:1.25rem] text-slate-800 dark:text-white">{formatear(totalGastos)}</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-xl p-5 col-span-2 md:col-span-1">

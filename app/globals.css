@@ -13,3 +13,18 @@ body {
   max-width: 100vw;
   overflow-x: hidden;
 }
+
+@layer components {
+  /* montos grandes de las tarjetas del Panel y Reportes: siempre en una sola
+     linea. La tarjeta lleva .tarjeta-monto y la letra se achica con el ancho
+     de la tarjeta (11cqi), entre 14px y el tamaño maximo de --monto-max */
+  .tarjeta-monto {
+    container-type: inline-size;
+  }
+  .monto-tarjeta {
+    white-space: nowrap;
+    font-weight: 700;
+    line-height: 1.25;
+    font-size: clamp(0.875rem, 11cqi, var(--monto-max, 1.5rem));
+  }
+}

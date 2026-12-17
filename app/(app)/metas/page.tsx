@@ -269,18 +269,18 @@ export default function MetasPage() {
       {loading && <div className="bg-white dark:bg-slate-800 rounded-xl animate-pulse h-40" />}
       {!loading && !vacio && (
       <div className="bg-green-600 text-white rounded-xl p-5 md:p-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 mb-5">
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Monto Total de Metas</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.objetivo)}</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 lg:gap-4 mb-5">
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Monto Total de Metas</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.objetivo)}</p>
           </div>
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Total Ahorrado</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.ahorrado)}</p>
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Total Ahorrado</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.ahorrado)}</p>
           </div>
-          <div className="flex items-baseline justify-between gap-2 sm:block">
-            <p className="text-green-200 text-xs sm:mb-1">Restante</p>
-            <p className="text-lg sm:text-2xl font-bold whitespace-nowrap text-right sm:text-left">{formatear(total.restante)}</p>
+          <div className="tarjeta-monto flex items-baseline justify-between gap-2 lg:block">
+            <p className="text-green-200 text-xs lg:mb-1">Restante</p>
+            <p className="monto-tarjeta [--monto-max:1.125rem] lg:[--monto-max:1.5rem] text-right lg:text-left">{formatear(total.restante)}</p>
           </div>
         </div>
         <div>
