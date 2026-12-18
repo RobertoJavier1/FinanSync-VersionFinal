@@ -67,6 +67,16 @@ export async function getPresupuestos(
   }))
 }
 
+// error propio para el presupuesto repetido: la pagina muestra su mensaje tal
+// cual. los errores de Supabase tambien son Error, pero su mensaje es tecnico y
+// en ingles, por eso no basta con revisar `instanceof Error`
+export class PresupuestoDuplicadoError extends Error {
+  constructor(categoria: string) {
+    super(`Ya tienes un presupuesto de "${categoria}" para ese mes.`)
+    this.name = 'PresupuestoDuplicadoError'
+  }
+}
+
 export async function agregarPresupuesto(
   uid: string,
   data: Omit<Presupuesto, 'id' | 'uid' | 'idCategoria'>,
@@ -91,7 +101,7 @@ export async function agregarPresupuesto(
   // 23505 = unique_violation: ya hay un presupuesto de esa categoría ese mes
   if (error) {
     if (error.code === '23505') {
-      throw new Error(`Ya tienes un presupuesto de "${data.categoria}" para ese mes.`)
+      throw new PresupuestoDuplicadoError(data.categoria)
     }
     throw error
   }

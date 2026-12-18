@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, Check, Camera, Upload, X, FileText } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
@@ -30,6 +31,7 @@ export default function AgregarTransaccionPage() {
   // (GTQ y las categorias iniciales), no los del usuario. no se guarda nada antes
   const { finanzas, finanzasLoaded, guardar } = useFinanzas()
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   const [type, setType] = useState<'expense' | 'income'>('expense')
   const [amount, setAmount] = useState('')
@@ -209,6 +211,21 @@ export default function AgregarTransaccionPage() {
         }
       }
 
+      // el prefijo ['transacciones', user.id] cubre la lista del mes, los
+      // resumenes y el gasto por categoria. refetchType 'all' los vuelve a pedir
+      // aunque no esten en pantalla, y se espera antes de navegar: asi la lista
+      // ya llega con la transaccion nueva en vez de mostrar un momento la vieja.
+      // va despues de subir la factura para que la lista ya traiga su imagen.
+      // la transaccion ya se guardo: si recargar falla o tarda mas de 3 s se
+      // navega igual (la lista se recarga sola al abrir) y no se muestra error
+      try {
+        await Promise.race([
+          queryClient.invalidateQueries({ queryKey: ['transacciones', user.id], refetchType: 'all' }),
+          new Promise((resolver) => setTimeout(resolver, 3000)),
+        ])
+      } catch (errorRecarga) {
+        console.error('No se pudo recargar la lista de transacciones:', errorRecarga)
+      }
       router.push('/transacciones')
     } catch {
       setError('Error al guardar la transacción. Intenta de nuevo.')
