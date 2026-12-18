@@ -13,12 +13,17 @@
 //                             Es obligatoria para aceptar un token OIDC: sin ella
 //                             se rechaza, porque si no cualquier token de Google
 //                             con firma válida serviría para disparar el envío.
+//   REPORTE_AUDIENCIA      -> audience que Cloud Scheduler pone en el token (por
+//                             defecto, la URL del job). También obligatoria: sin
+//                             ella, un token de esa cuenta hecho para otro
+//                             servicio también serviría aquí.
 import { NextResponse } from 'next/server'
 import { OAuth2Client } from 'google-auth-library'
 import {
   usuariosDelReporte, estadoCuentaDe, generarPdf, mesAnterior, nombreDelMes,
 } from '@/lib/estado-cuenta'
 import { enviarCorreo, htmlEstadoCuenta } from '@/lib/correo'
+import { periodoDelReporte, tokensIguales } from '@/lib/autorizacion-reporte'
 
 // el job puede tardar: son varias llamadas a la base y un PDF por usuario
 export const maxDuration = 300
@@ -43,10 +48,13 @@ type Permiso = { ok: true } | { ok: false; motivo: string; detalle?: string }
 /**
  * Autoriza la llamada. Dos caminos:
  *  1. token OIDC de Google, que es el que manda Cloud Scheduler. Se verifica la
- *     firma y que venga de REPORTE_SERVICE_ACCOUNT. Si esa variable no está
- *     configurada se rechaza: verificar solo la firma dejaría pasar el token de
- *     cualquier cuenta de Google.
+ *     firma, que sea para este job (REPORTE_AUDIENCIA) y que venga de
+ *     REPORTE_SERVICE_ACCOUNT con el correo verificado. Si falta alguna de las
+ *     dos variables se rechaza: verificar solo la firma dejaría pasar el token
+ *     de cualquier cuenta de Google, o uno de la cuenta correcta hecho para
+ *     otro servicio.
  *  2. token compartido en la cabecera x-cron-token, para pruebas manuales.
+ *     Se compara en tiempo constante (tokensIguales).
  *
  * Quien rechaza no escribe el registro: devuelve el motivo y lo escribe POST,
  * en un solo lugar, para que ninguna vía se quede sin dejar rastro.
@@ -55,7 +63,7 @@ async function autorizado(req: Request): Promise<Permiso> {
   const tokenCompartido = process.env.REPORTE_CRON_TOKEN
   const cabecera = req.headers.get('x-cron-token')
   if (cabecera) {
-    if (tokenCompartido && cabecera === tokenCompartido) return { ok: true }
+    if (tokenCompartido && tokensIguales(cabecera, tokenCompartido)) return { ok: true }
     return { ok: false, motivo: 'token compartido incorrecto' }
   }
 
@@ -68,15 +76,23 @@ async function autorizado(req: Request): Promise<Permiso> {
   if (!esperada) {
     return { ok: false, motivo: 'falta configurar REPORTE_SERVICE_ACCOUNT' }
   }
+  const audiencia = process.env.REPORTE_AUDIENCIA
+  if (!audiencia) {
+    return { ok: false, motivo: 'falta configurar REPORTE_AUDIENCIA' }
+  }
 
   try {
     const cliente = new OAuth2Client()
-    const ticket = await cliente.verifyIdToken({ idToken: authorization.slice(7) })
+    // con audience, verifyIdToken rechaza un token hecho para otro destino
+    const ticket = await cliente.verifyIdToken({ idToken: authorization.slice(7), audience: audiencia })
     const payload = ticket.getPayload()
     if (!payload) return { ok: false, motivo: 'token sin contenido' }
 
     if (payload.email !== esperada) {
       return { ok: false, motivo: 'cuenta distinta', detalle: payload.email }
+    }
+    if (payload.email_verified !== true) {
+      return { ok: false, motivo: 'correo de la cuenta sin verificar', detalle: payload.email }
     }
     return { ok: true }
   } catch (error) {
@@ -96,10 +112,12 @@ export async function POST(req: Request) {
   }
 
   // por defecto reporta el mes que acaba de cerrar; se puede pedir otro para probar
-  const url = new URL(req.url)
-  const porDefecto = mesAnterior()
-  const anio = Number(url.searchParams.get('anio')) || porDefecto.anio
-  const mes = Number(url.searchParams.get('mes')) || porDefecto.mes
+  const periodo = periodoDelReporte(new URL(req.url).searchParams, mesAnterior())
+  if (!periodo.ok) {
+    registrar('ERROR', { evento: 'reporte_mensual_parametros_invalidos', error: periodo.error })
+    return NextResponse.json({ error: periodo.error }, { status: 400 })
+  }
+  const { anio, mes } = periodo
 
   const inicio = Date.now()
   let enviados = 0
