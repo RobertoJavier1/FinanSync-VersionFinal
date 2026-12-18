@@ -69,7 +69,25 @@ export async function enviarCorreo(opciones: {
   return { estado: 'enviado' }
 }
 
-/** Cuerpo del correo del estado de cuenta. El detalle va en el PDF adjunto. */
+/**
+ * Escapa un texto para meterlo en HTML. El nombre lo escribe el usuario (o
+ * viene de Google), así que "<b>Ana</b>" tiene que llegar como texto y no como
+ * etiquetas.
+ */
+export function escaparHtml(texto: string): string {
+  return texto
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Cuerpo del correo del estado de cuenta. El detalle va en el PDF adjunto.
+ * Todo valor que entra al HTML pasa por escaparHtml, aunque hoy solo el nombre
+ * lo controla el usuario: así un campo nuevo no queda sin escapar por olvido.
+ */
 export function htmlEstadoCuenta(opciones: {
   nombre: string | null
   mes: string
@@ -78,15 +96,16 @@ export function htmlEstadoCuenta(opciones: {
   gastos: string
   balance: string
 }): string {
-  const saludo = opciones.nombre ? `Hola, ${opciones.nombre}` : 'Hola'
+  const e = escaparHtml
+  const saludo = opciones.nombre ? `Hola, ${e(opciones.nombre)}` : 'Hola'
 
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#1e293b;line-height:1.5">
   <p>${saludo}:</p>
-  <p>Este es tu estado de cuenta de <strong>${opciones.mes} de ${opciones.anio}</strong>.</p>
+  <p>Este es tu estado de cuenta de <strong>${e(opciones.mes)} de ${opciones.anio}</strong>.</p>
   <table cellpadding="6" style="border-collapse:collapse;font-size:14px">
-    <tr><td>Ingresos</td><td align="right"><strong>${opciones.ingresos}</strong></td></tr>
-    <tr><td>Gastos</td><td align="right"><strong>${opciones.gastos}</strong></td></tr>
-    <tr><td>Balance</td><td align="right"><strong>${opciones.balance}</strong></td></tr>
+    <tr><td>Ingresos</td><td align="right"><strong>${e(opciones.ingresos)}</strong></td></tr>
+    <tr><td>Gastos</td><td align="right"><strong>${e(opciones.gastos)}</strong></td></tr>
+    <tr><td>Balance</td><td align="right"><strong>${e(opciones.balance)}</strong></td></tr>
   </table>
   <p>El desglose por categoría, tus presupuestos y el avance de tus metas van en el PDF adjunto.</p>
   <p style="font-size:12px;color:#64748b">Si ya no quieres recibir este correo, puedes desactivarlo en Configuración dentro de FinanSync.</p>

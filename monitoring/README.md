@@ -31,16 +31,30 @@ jsonPayload.evento="reporte_mensual_fin"
 ## Quién puede llamar al endpoint
 
 El job solo acepta dos cosas: el token OIDC que firma Cloud Scheduler con la
-cuenta de servicio de `REPORTE_SERVICE_ACCOUNT`, o el token compartido de
-`REPORTE_CRON_TOKEN` en la cabecera `x-cron-token`.
+cuenta de servicio de `REPORTE_SERVICE_ACCOUNT` para la audience de
+`REPORTE_AUDIENCIA`, o el token compartido de `REPORTE_CRON_TOKEN` en la
+cabecera `x-cron-token`.
 
-`REPORTE_SERVICE_ACCOUNT` no es opcional. Si no está configurada, el endpoint
-rechaza cualquier token OIDC, porque verificar solo la firma dejaría pasar el
-token de cualquier cuenta de Google. En Cloud Run se configura así:
+Ninguna de las dos variables es opcional. Si falta `REPORTE_SERVICE_ACCOUNT`,
+verificar solo la firma dejaría pasar el token de cualquier cuenta de Google; si
+falta `REPORTE_AUDIENCIA`, pasaría un token de esa cuenta hecho para otro
+servicio. En los dos casos el endpoint rechaza el token y deja un
+`reporte_mensual_rechazado` que dice cuál falta.
+
+La audience es la que muestra el job de Cloud Scheduler (`oidcToken.audience`, o
+`httpTarget.uri` si no tiene una propia):
+
+```bash
+gcloud scheduler jobs describe estado-cuenta-mensual --location=us-central1 \
+  --format="value(httpTarget.uri,httpTarget.oidcToken.audience)"
+```
+
+Y en Cloud Run se configuran así, **antes** de desplegar la versión que exige
+`REPORTE_AUDIENCIA` (si no, el envío del día 1 se rechaza):
 
 ```bash
 gcloud run services update finansync --region=us-central1 \
-  --update-env-vars="REPORTE_SERVICE_ACCOUNT=finansync-scheduler@finansync-74cd1.iam.gserviceaccount.com"
+  --update-env-vars="REPORTE_SERVICE_ACCOUNT=finansync-scheduler@finansync-74cd1.iam.gserviceaccount.com,REPORTE_AUDIENCIA=<audience del job>"
 ```
 
 `finansync-scheduler` es una cuenta aparte, usada solo por el job. Tiene el rol
