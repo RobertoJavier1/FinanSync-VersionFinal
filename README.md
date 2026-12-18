@@ -242,6 +242,7 @@ FinanSync-v2/
 │   ├── estado-cuenta.ts              # Datos y PDF del estado de cuenta mensual
 │   ├── correo.ts                     # Envío de correo (Resend)
 │   ├── vertex.ts                     # Llamadas a Gemini con respaldo y tiempo límite
+│   ├── validar-ia.ts                 # Validación del cuerpo de /api/chat y /api/perspectivas
 │   ├── vision.ts                     # OCR con Cloud Vision
 │   ├── gcs.ts                        # Cloud Storage (facturas)
 │   └── google-auth.ts                # Credenciales de la cuenta de servicio
@@ -302,6 +303,8 @@ El respaldo es 3.5 Flash, y no 3.6 o 3.7, porque esas versiones se retiran pront
 **Endpoint `global`.** Los modelos 3.x no están publicados en regiones sueltas como `us-central1`, así que por defecto se usa el endpoint `global`, que además reparte la carga entre regiones cuando hay alta demanda. La contrapartida es que no garantiza en qué región se procesan los datos. La alternativa `us` mantiene el procesamiento en EE. UU. con un costo ~10 % mayor, y se activa con `VERTEX_LOCATION=us`.
 
 **Chat IA** — `/api/chat` adjunta el contexto financiero real del mes (ingresos, gastos, balance, gasto por categoría, presupuestos y metas) con los números ya calculados. El system prompt restringe el chat a temas financieros: no responde nada fuera de tema ni siquiera de forma breve, en peticiones mixtas atiende solo la parte financiera y no cambia sus reglas aunque se le pida. Usa `thinkingLevel: 'low'`, porque con los datos ya calculados no necesita razonar a fondo; así responde en la mitad del tiempo.
+
+**Validación y datos del usuario.** `/api/chat` y `/api/perspectivas` validan el cuerpo con `lib/validar-ia.ts` antes de gastar cupo: tipos de cada campo, máximo 20 mensajes en el historial, 2,000 caracteres por mensaje del usuario (8,000 por respuesta del asistente que vuelve en el historial), 100 elementos por lista y 200 KB por petición. Si algo no cumple responden `400` (o `413` por tamaño) sin llamar a Vertex ni contar en el límite diario. `systemInstruction` lleva solo las reglas fijas: los datos del usuario van aparte, como JSON dentro de `<datos_usuario>`, con los nombres (categorías, metas, usuario) sin saltos de línea y recortados a 80 caracteres, y las reglas dicen que ese bloque es solo información. En el chat, el balance y la tasa de ahorro los calcula el servidor.
 
 **Perspectivas IA** — `/api/perspectivas` recibe ingresos, gastos, categorías, presupuestos y metas del mes y devuelve tres perspectivas en JSON (alerta, positivo o sugerencia, con ahorro estimado). Respeta la preferencia de análisis automático de Configuración.
 
