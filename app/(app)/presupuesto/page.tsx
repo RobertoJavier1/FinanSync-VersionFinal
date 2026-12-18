@@ -11,7 +11,7 @@ import { usePeriodo } from '@/context/PeriodoContext'
 const SIMBOLOS: Record<string, string> = {
   MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
 }
-import { agregarPresupuesto, eliminarPresupuesto, Presupuesto, COLORES_PRESUPUESTO, ICONOS_PRESUPUESTO } from '@/lib/presupuestos'
+import { agregarPresupuesto, eliminarPresupuesto, Presupuesto, PresupuestoDuplicadoError, COLORES_PRESUPUESTO, ICONOS_PRESUPUESTO } from '@/lib/presupuestos'
 import { progresoPresupuestos, totalPresupuestos } from '@/lib/progreso'
 import { useGastoPorCategoria } from '@/hooks/useTransacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
@@ -20,6 +20,7 @@ import SelectorMes from '@/components/SelectorMes'
 import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
 import EstadoVacio from '@/components/EstadoVacio'
+import AvisoError from '@/components/AvisoError'
 
 export default function PresupuestoPage() {
   const { user } = useAuth()
@@ -41,6 +42,8 @@ export default function PresupuestoPage() {
   const [showModal, setShowModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // error al eliminar desde la lista (fuera del modal)
+  const [errorEliminar, setErrorEliminar] = useState('')
 
   // campos del formulario del modal
   const [newCategoria, setNewCategoria] = useState('')
@@ -125,8 +128,13 @@ export default function PresupuestoPage() {
       queryClient.invalidateQueries({ queryKey: ['presupuestos', user.id, mes, anio] })
       setShowModal(false)
       resetModal()
-    } catch {
-      setError('Error al crear el presupuesto. Intenta de nuevo.')
+    } catch (e) {
+      // el presupuesto repetido trae su propio mensaje, que dice que hacer
+      setError(
+        e instanceof PresupuestoDuplicadoError
+          ? e.message
+          : 'Error al crear el presupuesto. Intenta de nuevo.',
+      )
     } finally {
       setSaving(false)
     }
@@ -140,8 +148,14 @@ export default function PresupuestoPage() {
       mensaje: `Se eliminará el presupuesto de "${budget.categoria}". Esta acción no se puede deshacer.`,
     })
     if (!ok) return
-    await eliminarPresupuesto(budget.id)
-    queryClient.invalidateQueries({ queryKey: ['presupuestos', user.id, mes, anio] })
+    setErrorEliminar('')
+    try {
+      await eliminarPresupuesto(budget.id)
+      queryClient.invalidateQueries({ queryKey: ['presupuestos', user.id, mes, anio] })
+    } catch (e) {
+      console.error(e)
+      setErrorEliminar(`No se pudo eliminar el presupuesto de "${budget.categoria}". Intenta de nuevo.`)
+    }
   }
 
   return (
@@ -167,6 +181,8 @@ export default function PresupuestoPage() {
           )}
         </div>
       </div>
+
+      <AvisoError mensaje={errorEliminar} onCerrar={() => setErrorEliminar('')} />
 
       {/* Banner de alerta cuando hay presupuestos en riesgo (≥80%) */}
       {notif.presupuesto && !loading && !bannerCerrado && (() => {

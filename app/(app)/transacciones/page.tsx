@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { eliminarTransaccion, obtenerUrlFactura, Transaccion } from '@/lib/transacciones'
 import SelectorMes from '@/components/SelectorMes'
 import EstadoVacio from '@/components/EstadoVacio'
+import AvisoError from '@/components/AvisoError'
 import {
   agruparPorDia, mensajeDiaSinTransacciones, paginar, rangoMes,
 } from '@/lib/lista-transacciones'
@@ -32,6 +33,7 @@ export default function TransaccionesPage() {
   const [cargandoFacturaId, setCargandoFacturaId] = useState<string | null>(null)
   const [facturaUrl, setFacturaUrl] = useState<string | null>(null)
   const [errorFactura, setErrorFactura] = useState('')
+  const [errorEliminar, setErrorEliminar] = useState('')
   const inicioListaRef = useRef<HTMLDivElement>(null)
 
   // estos reinicios se ajustan durante el render, sin useEffect (patron de
@@ -71,8 +73,14 @@ export default function TransaccionesPage() {
       mensaje: `"${t.descripcion}" por ${formatear(t.monto, t.monedaOrigen)}. Esta acción no se puede deshacer.`,
     })
     if (!ok) return
-    await eliminarTransaccion(t.id)
-    queryClient.invalidateQueries({ queryKey: ['transacciones', user.id] })
+    setErrorEliminar('')
+    try {
+      await eliminarTransaccion(t.id)
+      queryClient.invalidateQueries({ queryKey: ['transacciones', user.id] })
+    } catch (e) {
+      console.error(e)
+      setErrorEliminar(`No se pudo eliminar "${t.descripcion}". Intenta de nuevo.`)
+    }
   }
 
   // pide una URL firmada nueva cada vez (expira a los 15 min, no tiene caso guardarla)
@@ -139,6 +147,8 @@ export default function TransaccionesPage() {
           )}
         </div>
       </div>
+
+      <AvisoError mensaje={errorEliminar} onCerrar={() => setErrorEliminar('')} />
 
       {/* Filters */}
       {!vacio && (

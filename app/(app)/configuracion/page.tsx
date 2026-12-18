@@ -78,7 +78,15 @@ export default function ConfiguracionPage() {
       .update({ nombre: limpio })
       .eq('id_usuario', user.id)
 
-    if (errorPerfil) console.error(errorPerfil)
+    // el estado de cuenta mensual lee el nombre de esta tabla: si falla aqui no
+    // se puede decir que se guardo. no se revierte user_metadata; al reintentar
+    // se guardan los dos
+    if (errorPerfil) {
+      console.error(errorPerfil)
+      mostrar('error', 'No se pudo guardar el nombre. Intenta de nuevo.')
+      setSaving(false)
+      return
+    }
 
     mostrar('ok', 'Perfil actualizado correctamente.')
     setSaving(false)

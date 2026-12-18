@@ -22,6 +22,7 @@ import { useMetas } from '@/hooks/useMetas'
 import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
 import EstadoVacio from '@/components/EstadoVacio'
+import AvisoError from '@/components/AvisoError'
 import { useQueryClient } from '@tanstack/react-query'
 
 export default function MetasPage() {
@@ -48,6 +49,8 @@ export default function MetasPage() {
   const [showModal, setShowModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // error al eliminar desde la lista (fuera del modal)
+  const [errorEliminar, setErrorEliminar] = useState('')
 
   // campos del formulario para crear meta
   const [newNombre, setNewNombre] = useState('')
@@ -126,8 +129,14 @@ export default function MetasPage() {
       mensaje: `"${meta.nombre}" se eliminará junto con su progreso ahorrado (${formatear(meta.actual, meta.monedaOrigen)} de ${formatear(meta.objetivo, meta.monedaOrigen)}). Esta acción no se puede deshacer.`,
     })
     if (!ok) return
-    await eliminarMeta(meta.id)
-    queryClient.invalidateQueries({ queryKey: ['metas', user.id] })
+    setErrorEliminar('')
+    try {
+      await eliminarMeta(meta.id)
+      queryClient.invalidateQueries({ queryKey: ['metas', user.id] })
+    } catch (e) {
+      console.error(e)
+      setErrorEliminar(`No se pudo eliminar la meta "${meta.nombre}". Intenta de nuevo.`)
+    }
   }
 
   async function handleContribucion() {
@@ -206,6 +215,8 @@ export default function MetasPage() {
           </button>
         )}
       </div>
+
+      <AvisoError mensaje={errorEliminar} onCerrar={() => setErrorEliminar('')} />
 
       {/* Banners de progreso de metas: 100%, 75% y 50% */}
       {notif.metas && !loading && (() => {
