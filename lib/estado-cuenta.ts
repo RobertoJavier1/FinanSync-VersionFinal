@@ -7,6 +7,10 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import {
+  convertirEstadoCuenta, crearConvertir, notaTipoCambio, type EstadoCuentaPorMoneda,
+} from '@/lib/calculos-estado-cuenta'
+import type { TipoCambio } from '@/lib/tasas-cambio'
 
 const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -30,6 +34,8 @@ export interface EstadoCuenta {
   categorias: { categoria: string; total: number }[]
   presupuestos: { categoria: string; limite: number; gastado: number }[]
   metas: { nombre: string; objetivo: number; actual: number; fechaLimite: string | null }[]
+  /** tasas usadas, solo si hubo montos en otra moneda */
+  notaCambio?: string | null
 }
 
 /** Usuarios con correo y con el reporte mensual activado. */
@@ -45,31 +51,41 @@ export async function usuariosDelReporte(): Promise<UsuarioReporte[]> {
   }))
 }
 
-/** Resumen del mes de un usuario, calculado en la base de datos. */
+/**
+ * Resumen del mes de un usuario, en su moneda actual. Postgres suma por moneda
+ * y aquí se convierte. Devuelve null si no tuvo movimientos.
+ *
+ * Lanza un error si tiene montos en otra moneda y no hay tasas.
+ */
 export async function estadoCuentaDe(
-  idUsuario: string,
+  usuario: UsuarioReporte,
   anio: number,
   mes: number,
-): Promise<EstadoCuenta> {
-  const { data, error } = await supabaseAdmin().rpc('estado_cuenta_mensual', {
-    p_user_id: idUsuario,
+  tipoCambio: TipoCambio | null,
+): Promise<EstadoCuenta | null> {
+  const { data, error } = await supabaseAdmin().rpc('estado_cuenta_por_moneda', {
+    p_user_id: usuario.idUsuario,
     p_anio: anio,
     p_mes: mes,
   })
   if (error) throw error
 
-  const d = data as Record<string, unknown>
+  const datos = data as EstadoCuentaPorMoneda
+  // antes de convertir: sin movimientos no se manda nada, así que una meta en
+  // otra moneda no debe contar como error si faltan las tasas
+  if (datos.movimientos === 0) return null
+
+  const convertir = crearConvertir(tipoCambio?.tasas ?? null, usuario.moneda)
   return {
-    anio: Number(d.anio),
-    mes: Number(d.mes),
-    ingresos: Number(d.ingresos ?? 0),
-    gastos: Number(d.gastos ?? 0),
-    balance: Number(d.balance ?? 0),
-    movimientos: Number(d.movimientos ?? 0),
-    categorias: (d.categorias as EstadoCuenta['categorias']) ?? [],
-    presupuestos: (d.presupuestos as EstadoCuenta['presupuestos']) ?? [],
-    metas: (d.metas as EstadoCuenta['metas']) ?? [],
+    ...convertirEstadoCuenta(datos, convertir),
+    notaCambio: notaTipoCambio(datos, usuario.moneda, convertir, fechaLarga(tipoCambio?.fecha ?? '')),
   }
+}
+
+/** "2026-12-18" -> "18 de diciembre de 2026" */
+function fechaLarga(iso: string): string {
+  const [anio, mes, dia] = iso.split('-').map(Number)
+  return `${dia} de ${nombreDelMes(mes)} de ${anio}`
 }
 
 /** El mes anterior al de la fecha dada. El reporte del día 1 habla del mes que cerró. */
@@ -149,6 +165,12 @@ export function generarPdf(usuario: UsuarioReporte, datos: EstadoCuenta): Buffer
     margen,
     y,
   )
+  if (datos.notaCambio) {
+    pdf.setFontSize(8)
+    const lineas: string[] = pdf.splitTextToSize(datos.notaCambio, ancho - margen * 2)
+    pdf.text(lineas, margen, y + 14)
+    y += 4 + lineas.length * 10
+  }
   y += 30
 
   // Las tres tablas comparten el mismo estilo. La alineación del encabezado se
