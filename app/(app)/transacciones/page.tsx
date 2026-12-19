@@ -316,7 +316,7 @@ export default function TransaccionesPage() {
       {/* Modal: imagen de la factura */}
       {facturaUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
           onClick={() => setFacturaUrl(null)}
         >
           <div className="relative max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
