@@ -10,6 +10,7 @@ import { useFinanzas } from '@/context/FinanzasContext'
 import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones'
 import { validarImagenFactura } from '@/lib/validar-imagen'
 import { isoLocal } from '@/lib/fecha-local'
+import { ERROR_MONTO, leerMonto } from '@/lib/monto'
 
 const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
 
@@ -187,6 +188,11 @@ export default function AgregarTransaccionPage() {
       setError('Completa los campos obligatorios')
       return
     }
+    const monto = leerMonto(amount)
+    if (monto === null) {
+      setError(ERROR_MONTO)
+      return
+    }
 
     setLoading(true)
     setError('')
@@ -196,7 +202,7 @@ export default function AgregarTransaccionPage() {
         descripcion: description.trim() || category,
         categoria: category,
         fechaISO: date,
-        monto: parseFloat(amount),
+        monto,
         tipo: type,
         monedaOrigen: finanzas.moneda,
       })
