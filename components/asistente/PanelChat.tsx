@@ -13,6 +13,7 @@ import { getPresupuestos } from '@/lib/presupuestos'
 import { getMetas, diasRestantes } from '@/lib/metas'
 import { getGastoPorCategoria } from '@/lib/reportes'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
+import { LIMITES_IA } from '@/lib/validar-ia'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -178,7 +179,9 @@ export default function PanelChat({ pregunta = null }: Props) {
   }, [pregunta, cargandoContexto, loading])
 
   async function sendMessage(text: string) {
-    const trimmed = text.trim()
+    // la ruta no acepta mensajes de mas de 2000 caracteres. la caja de texto ya
+    // los corta (maxLength); esto cubre la pregunta que llega desde Perspectivas
+    const trimmed = text.trim().slice(0, LIMITES_IA.caracteresUsuario)
     if (!trimmed || loading) return
 
     const userMsg: Message = { role: 'user', content: trimmed }
@@ -191,7 +194,14 @@ export default function PanelChat({ pregunta = null }: Props) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: updated, contexto }),
+        // la ruta acepta hasta 20 mensajes: se mandan los ultimos. una respuesta
+        // del asistente muy larga se recorta para que el historial siga siendo
+        // valido (si no, la ruta rechazaria todas las preguntas siguientes)
+        body: JSON.stringify({
+          messages: updated.slice(-LIMITES_IA.mensajes).map((m) =>
+            m.role === 'assistant' ? { ...m, content: m.content.slice(0, LIMITES_IA.caracteresAsistente) } : m),
+          contexto,
+        }),
       })
       const data = await res.json()
       // data.error trae el motivo cuando la ruta falla (limite diario, respuesta vacia)
@@ -364,6 +374,7 @@ export default function PanelChat({ pregunta = null }: Props) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Pregúntame sobre tus finanzas... (Enter para enviar)"
+            maxLength={LIMITES_IA.caracteresUsuario}
             rows={1}
             className="flex-1 resize-none border border-slate-200 dark:border-slate-600 dark:bg-slate-700 rounded-xl px-4 py-3 text-sm text-slate-700 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-green-400 focus:border-transparent max-h-32 overflow-y-auto"
             disabled={loading}
