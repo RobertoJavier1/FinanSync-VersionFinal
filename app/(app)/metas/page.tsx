@@ -17,6 +17,7 @@ import {
 import { aporteMensual, progresoMetas, totalMetas } from '@/lib/progreso'
 import { sumarPorTipo } from '@/lib/resumenes'
 import { isoLocal } from '@/lib/fecha-local'
+import { ERROR_MONTO, leerMonto } from '@/lib/monto'
 import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useMetas } from '@/hooks/useMetas'
 import SelectorIcono from '@/components/SelectorIcono'
@@ -98,12 +99,17 @@ export default function MetasPage() {
       setError('Completa los campos obligatorios')
       return
     }
+    const objetivo = leerMonto(newObjetivo)
+    if (objetivo === null) {
+      setError(ERROR_MONTO)
+      return
+    }
     setSaving(true)
     setError('')
     try {
       await agregarMeta(user.id, {
         nombre: newNombre,
-        objetivo: parseFloat(newObjetivo),
+        objetivo,
         actual: 0,
         fechaLimite: newFecha,
         colorHex: newColor,
@@ -145,9 +151,9 @@ export default function MetasPage() {
       setErrorContribucion('Espera a que carguen tus preferencias e intenta de nuevo')
       return
     }
-    const monto = parseFloat(contribucionMonto)
-    if (isNaN(monto) || monto <= 0) {
-      setErrorContribucion('Ingresa un monto válido')
+    const monto = leerMonto(contribucionMonto)
+    if (monto === null) {
+      setErrorContribucion(ERROR_MONTO)
       return
     }
     const { restante, monedaOrigen } = contribucionMeta

@@ -125,9 +125,6 @@ export function formatearFechaMeta(isoDate: string): string {
   return `${d} ${meses[m - 1]} ${y}`
 }
 
-// calcula dias restantes desde hoy hasta la fecha limite
-export function diasRestantes(isoDate: string): number {
-  if (!isoDate) return 0
-  const diff = new Date(isoDate).getTime() - new Date().getTime()
-  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
-}
+// dias hasta la fecha limite; vive en lib/fecha-local.ts para poder probarla
+// sin Supabase
+export { diasRestantes } from './fecha-local'
