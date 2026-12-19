@@ -137,6 +137,7 @@ Las migraciones nuevas se prueban primero en `finansync-dev` y solo después se 
    - `0009_limite_perspectivas.sql` — tabla `perspectivas_guardadas` (último análisis de cada usuario, para no volver a llamar a Gemini si los datos no cambiaron) y límite de 5 análisis nuevos de Perspectivas IA por día en `consumir_uso_ia`.
    - `0010_gasto_por_categoria.sql` — función `gasto_por_categoria`: gasto de un mes por categoría y moneda, para el avance de los presupuestos.
    - `0011_aportar_a_meta.sql` — función `aportar_a_meta`: suma el aporte a la meta y registra el gasto en Ahorro en un solo paso.
+   - `0012_permisos_estado_cuenta.sql` — deja las dos funciones de `0004` solo para `service_role` (antes `PUBLIC` también podía ejecutarlas).
 2. **Authentication → Providers → Email** ✅ (en `finansync-dev` conviene desactivar *Confirm email*; si no, el registro no devuelve sesión hasta abrir el correo).
 3. **Authentication → Providers → Google** ✅ pegando el Client ID y Client Secret de Google Cloud Console. Cada proyecto tiene su propio cliente OAuth (`FinanSyncWeb` para producción, `FinanSync Dev` para desarrollo), con el callback de su proyecto como URI de redireccionamiento.
 4. **Authentication → URL Configuration → Redirect URLs**, agregar:
@@ -318,7 +319,7 @@ El respaldo es 3.5 Flash, y no 3.6 o 3.7, porque esas versiones se retiran pront
 
 **Reportes** (`/reportes`) usa dos funciones SQL de `0003_reportes.sql` (`reporte_comparativa_mensual` y `reporte_promedio_categoria`) que agrupan y suman en Postgres en vez de traer todas las filas. Son `security invoker` con `auth.uid()`, así que las mismas políticas RLS las protegen. El PDF se dibuja en el navegador con jsPDF a partir de los datos ya calculados, no como captura de pantalla.
 
-**Estado de cuenta por correo.** El día 1 de cada mes, **Cloud Scheduler** llama a `/api/reportes/mensual`, que arma el PDF del mes de cada usuario con la preferencia activada y lo manda por correo con Resend. El endpoint solo acepta el token OIDC firmado por la cuenta de servicio configurada en `REPORTE_SERVICE_ACCOUNT` (o el token manual `REPORTE_CRON_TOKEN`) y registra los rechazos. Como corre sin sesión, usa las funciones `SECURITY DEFINER` de `0004_estado_cuenta_mensual.sql`, que solo puede ejecutar la `service_role` key. Un fallo con un usuario no detiene a los demás.
+**Estado de cuenta por correo.** El día 1 de cada mes, **Cloud Scheduler** llama a `/api/reportes/mensual`, que arma el PDF del mes de cada usuario con la preferencia activada y lo manda por correo con Resend. El endpoint solo acepta el token OIDC firmado por la cuenta de servicio configurada en `REPORTE_SERVICE_ACCOUNT` (o el token manual `REPORTE_CRON_TOKEN`) y registra los rechazos. Como corre sin sesión, usa las funciones `SECURITY DEFINER` de `0004_estado_cuenta_mensual.sql`, que solo puede ejecutar la `service_role` key (permisos en `0012`). Un fallo con un usuario no detiene a los demás.
 
 ---
 
