@@ -16,6 +16,7 @@ la salida de error.
 |---|---|---|
 | `reporte_mensual_inicio` | arranca el job, con cuántos usuarios va a procesar | INFO |
 | `reporte_mensual_fin` | termina, con enviados / sin movimientos / omitidos / fallidos y cuánto tardó | INFO |
+| `reporte_mensual_sin_tasas` | no se pudo obtener el tipo de cambio: fallan solo los usuarios con montos en otra moneda | WARNING |
 | `reporte_mensual_error_usuario` | falló un usuario; el resto sigue | ERROR |
 | `reporte_mensual_error` | falló el job completo | ERROR |
 | `reporte_mensual_rechazado` | se llamó al endpoint sin credenciales válidas, con el motivo del rechazo | ERROR |
