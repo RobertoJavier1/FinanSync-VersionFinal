@@ -23,6 +23,7 @@ import {
   usuariosDelReporte, estadoCuentaDe, generarPdf, mesAnterior, nombreDelMes,
 } from '@/lib/estado-cuenta'
 import { enviarCorreo, htmlEstadoCuenta } from '@/lib/correo'
+import { obtenerTipoCambio } from '@/lib/tasas-cambio'
 import { periodoDelReporte, tokensIguales } from '@/lib/autorizacion-reporte'
 
 // el job puede tardar: son varias llamadas a la base y un PDF por usuario
@@ -37,7 +38,7 @@ function monto(valor: number, moneda: string): string {
  * Logging para clasificar la entrada; sin él todo entra como INFO y las alertas
  * por severidad no ven nada.
  */
-function registrar(severity: 'INFO' | 'ERROR', datos: Record<string, unknown>): void {
+function registrar(severity: 'INFO' | 'WARNING' | 'ERROR', datos: Record<string, unknown>): void {
   const linea = JSON.stringify({ severity, ...datos })
   if (severity === 'ERROR') console.error(linea)
   else console.log(linea)
@@ -129,12 +130,17 @@ export async function POST(req: Request) {
     const usuarios = await usuariosDelReporte()
     registrar('INFO', { evento: 'reporte_mensual_inicio', anio, mes, usuarios: usuarios.length })
 
+    // se piden una sola vez para todos. Sin ellas solo fallan los usuarios con
+    // montos en otra moneda: mejor no mandarles nada que un total equivocado
+    const tipoCambio = usuarios.length > 0 ? await obtenerTipoCambio() : null
+    if (usuarios.length > 0 && !tipoCambio) registrar('WARNING', { evento: 'reporte_mensual_sin_tasas' })
+
     for (const usuario of usuarios) {
       try {
-        const datos = await estadoCuentaDe(usuario.idUsuario, anio, mes)
+        const datos = await estadoCuentaDe(usuario, anio, mes, tipoCambio)
 
         // sin movimientos no hay nada que reportar; mandar un PDF vacío solo molesta
-        if (datos.movimientos === 0) {
+        if (!datos) {
           sinMovimientos++
           continue
         }
