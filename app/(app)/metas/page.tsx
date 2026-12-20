@@ -425,9 +425,10 @@ export default function MetasPage() {
         </div>
       )}
 
-      {/* modal para crear una nueva meta */}
+      {/* modal para crear una nueva meta. !mt-0 quita el margen que le pone
+          space-y-5: sin eso el fondo oscuro no cubre el borde de arriba */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Crear Meta de Ahorro</h3>
@@ -518,7 +519,7 @@ export default function MetasPage() {
 
       {/* modal para agregar una contribucion a una meta existente */}
       {contribucionMeta && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-sm shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-5">
               <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Agregar Contribución</h3>
