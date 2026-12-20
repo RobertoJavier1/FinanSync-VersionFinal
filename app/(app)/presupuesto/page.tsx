@@ -13,6 +13,7 @@ const SIMBOLOS: Record<string, string> = {
 }
 import { agregarPresupuesto, eliminarPresupuesto, Presupuesto, PresupuestoDuplicadoError, COLORES_PRESUPUESTO, ICONOS_PRESUPUESTO } from '@/lib/presupuestos'
 import { progresoPresupuestos, totalPresupuestos } from '@/lib/progreso'
+import { ERROR_MONTO, leerMonto } from '@/lib/monto'
 import { useGastoPorCategoria } from '@/hooks/useTransacciones'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useQueryClient } from '@tanstack/react-query'
@@ -113,12 +114,17 @@ export default function PresupuestoPage() {
       setError('Completa todos los campos')
       return
     }
+    const limite = leerMonto(newLimite)
+    if (limite === null) {
+      setError(ERROR_MONTO)
+      return
+    }
     setSaving(true)
     setError('')
     try {
       await agregarPresupuesto(user.id, {
         categoria: newCategoria,
-        limiteMonthly: parseFloat(newLimite),
+        limiteMonthly: limite,
         mes,
         anio,
         colorHex: newColor,
