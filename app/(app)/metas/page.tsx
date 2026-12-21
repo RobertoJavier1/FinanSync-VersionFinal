@@ -184,6 +184,12 @@ export default function MetasPage() {
         setErrorContribucion('Todavía se está cargando el tipo de cambio. Intenta de nuevo en un momento.')
         return
       }
+      // las tasas cargaron pero falta una de las dos monedas: convertirEntre
+      // tambien devuelve el monto sin convertir
+      if (convertirEntre(1, finanzas.moneda, monedaOrigen) === 1) {
+        setErrorContribucion('No hay tipo de cambio para esta moneda. Recarga la página e intenta de nuevo.')
+        return
+      }
     }
 
     setAportando(true)
