@@ -2,7 +2,9 @@
 // de 0008 y reporte_comparativa_mensual de 0003).
 //
 // Postgres suma por tipo y por moneda_origen; aquí se convierte cada grupo a la
-// moneda activa del usuario y se juntan. Son funciones puras (reciben
+// moneda activa del usuario y se juntan. También están las sumas de las
+// transacciones de un mes que ya se cargaron (sumarTransacciones y
+// gastoPorCategoria), para que las páginas no las repitan. Son funciones puras (reciben
 // `convertir` y la fecha de hoy) para poder probarlas sin Supabase ni React.
 
 type Convertir = (monto: number, monedaOrigen: string) => number
@@ -65,4 +67,47 @@ export function serieMensual(
     const delMes = filas.filter((f) => f.anio === anio && f.mes === mes)
     return { anio, mes, ...sumarPorTipo(delMes, convertir) }
   })
+}
+
+// lo que se necesita de una transaccion para sumarla (Transaccion de
+// lib/transacciones.ts lo cumple)
+interface Movimiento {
+  tipo: 'income' | 'expense'
+  monedaOrigen: string
+  monto: number
+  categoria: string
+}
+
+export interface GastoCategoria {
+  categoria: string
+  monto: number
+  porcentaje: number // 0-100, sobre el total de gastos, sin redondear
+}
+
+// igual que sumarPorTipo, pero con transacciones sueltas en vez de filas ya
+// agrupadas por Postgres: cada transaccion es una "fila" con su monto como total
+export function sumarTransacciones(transacciones: Movimiento[], convertir: Convertir): Totales {
+  return sumarPorTipo(
+    transacciones.map((t) => ({ tipo: t.tipo, monedaOrigen: t.monedaOrigen, total: t.monto })),
+    convertir,
+  )
+}
+
+// gasto de cada categoria en la moneda activa, de mayor a menor, con su
+// porcentaje sobre el total de gastos. los ingresos no cuentan
+export function gastoPorCategoria(transacciones: Movimiento[], convertir: Convertir): GastoCategoria[] {
+  const porCategoria = new Map<string, number>()
+  let total = 0
+  for (const t of transacciones) {
+    if (t.tipo !== 'expense') continue
+    const monto = convertir(t.monto, t.monedaOrigen)
+    porCategoria.set(t.categoria, (porCategoria.get(t.categoria) ?? 0) + monto)
+    total += monto
+  }
+
+  return Array.from(porCategoria, ([categoria, monto]) => ({
+    categoria,
+    monto,
+    porcentaje: total > 0 ? (monto / total) * 100 : 0,
+  })).sort((a, b) => b.monto - a.monto)
 }

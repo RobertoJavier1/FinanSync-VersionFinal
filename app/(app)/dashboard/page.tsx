@@ -11,8 +11,8 @@ import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { usePeriodo } from '@/context/PeriodoContext'
 import { useSaldoTotal, useTransaccionesPorMes } from '@/hooks/useTransacciones'
-import { SIN_CATEGORIA, type Transaccion } from '@/lib/transacciones'
-import { sumarPorTipo } from '@/lib/resumenes'
+import { SIN_CATEGORIA } from '@/lib/transacciones'
+import { gastoPorCategoria, sumarPorTipo, sumarTransacciones, type GastoCategoria } from '@/lib/resumenes'
 import SelectorMes from '@/components/SelectorMes'
 import EstadoVacio from '@/components/EstadoVacio'
 
@@ -43,24 +43,16 @@ function colorCategoria(nombre: string): string {
   return COLORES_EXTRA[suma % COLORES_EXTRA.length]
 }
 
-// calcula el monto de cada categoria y su porcentaje sobre el total de gastos
-function buildCategoryData(transactions: Transaccion[], convertir: (monto: number, monedaOrigen: string) => number) {
-  const filtered = transactions.filter((t) => t.tipo === 'expense')
-  const total = filtered.reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
-  if (total === 0) return []
-  const grouped: Record<string, number> = {}
-  filtered.forEach((t) => {
-    grouped[t.categoria] = (grouped[t.categoria] || 0) + convertir(t.monto, t.monedaOrigen)
-  })
-  return Object.entries(grouped)
-    .map(([name, monto]) => ({
-      name,
-      monto,
-      value: Math.round((monto / total) * 100),
-      color: colorCategoria(name),
-    }))
-    .sort((a, b) => b.monto - a.monto)
-    .slice(0, 5)
+// prepara para la grafica las 5 categorias con mas gasto: los montos y
+// porcentajes ya vienen calculados de lib/resumenes.ts; aqui solo se redondea
+// el porcentaje para mostrarlo y se le pone color a cada una
+function buildCategoryData(gastos: GastoCategoria[]) {
+  return gastos.slice(0, 5).map((g) => ({
+    name: g.categoria,
+    monto: g.monto,
+    value: Math.round(g.porcentaje),
+    color: colorCategoria(g.categoria),
+  }))
 }
 
 export default function DashboardPage() {
@@ -80,17 +72,11 @@ export default function DashboardPage() {
   // salido bien: si falla, no se le dice a alguien con datos que empiece de cero
   const cuentaNueva = !loading && saldoCargado && filasSaldo.length === 0 && transactionsMes.length === 0
 
-  const ingresosMes = useMemo(() =>
-    transactionsMes
-      .filter((t) => t.tipo === 'income')
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactionsMes, convertir])
-
-  const gastosMes = useMemo(() =>
-    transactionsMes
-      .filter((t) => t.tipo === 'expense')
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactionsMes, convertir])
+  // ingresos y gastos del mes que se esta viendo, en la moneda activa
+  const { ingresos: ingresosMes, gastos: gastosMes } = useMemo(
+    () => sumarTransacciones(transactionsMes, convertir),
+    [transactionsMes, convertir],
+  )
 
   // balance del mes que se esta viendo (a diferencia del saldo total, este si cambia con el selector)
   const saldoMes = ingresosMes - gastosMes
@@ -101,7 +87,10 @@ export default function DashboardPage() {
     return ingresos - gastos
   }, [filasSaldo, convertir])
 
-  const gastoData = useMemo(() => buildCategoryData(transactionsMes, convertir), [transactionsMes, convertir])
+  const gastoData = useMemo(
+    () => buildCategoryData(gastoPorCategoria(transactionsMes, convertir)),
+    [transactionsMes, convertir],
+  )
 
   // muestra el primer nombre si existe, si no un saludo generico
   const nombreUsuario = nombre.split(' ')[0] || 'de nuevo'

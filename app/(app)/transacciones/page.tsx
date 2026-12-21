@@ -10,6 +10,7 @@ import { usePeriodo } from '@/context/PeriodoContext'
 import { useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { useQueryClient } from '@tanstack/react-query'
 import { eliminarTransaccion, obtenerUrlFactura, Transaccion } from '@/lib/transacciones'
+import { sumarTransacciones } from '@/lib/resumenes'
 import SelectorMes from '@/components/SelectorMes'
 import EstadoVacio from '@/components/EstadoVacio'
 import AvisoError from '@/components/AvisoError'
@@ -118,13 +119,7 @@ export default function TransaccionesPage() {
   const categoriasUnicas = [...new Set(transactions.map((t) => t.categoria))].sort()
 
   // totales calculados sobre TODAS las transacciones, no solo las filtradas
-  const totalIncome = transactions
-    .filter((t) => t.tipo === 'income')
-    .reduce((sum, t) => sum + convertir(t.monto, t.monedaOrigen), 0)
-
-  const totalExpenses = transactions
-    .filter((t) => t.tipo === 'expense')
-    .reduce((sum, t) => sum + convertir(t.monto, t.monedaOrigen), 0)
+  const { ingresos: totalIncome, gastos: totalExpenses } = sumarTransacciones(transactions, convertir)
 
   return (
     <div className="p-4 md:p-6 space-y-4 dark:bg-slate-900 min-h-screen">

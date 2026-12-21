@@ -1,7 +1,8 @@
 // Pruebas de lib/resumenes.ts con filas falsas como las que devuelven
-// resumen_saldo_total y reporte_comparativa_mensual. No llaman a Supabase.
+// resumen_saldo_total y reporte_comparativa_mensual, y transacciones falsas.
+// No llaman a Supabase.
 import { describe, expect, it } from 'vitest'
-import { mesesAPedir, serieMensual, sumarPorTipo } from '@/lib/resumenes'
+import { gastoPorCategoria, mesesAPedir, serieMensual, sumarPorTipo, sumarTransacciones } from '@/lib/resumenes'
 
 // tasas fijas hacia GTQ, para que las cuentas den numeros exactos
 const TASAS: Record<string, number> = { GTQ: 1, USD: 8, EUR: 10 }
@@ -67,5 +68,53 @@ describe('serieMensual', () => {
 
   it('pide un mes mas de los que muestra', () => {
     expect(mesesAPedir(6)).toBe(7)
+  })
+})
+
+// arma una transaccion con solo lo que usan las sumas
+const mov = (tipo: 'income' | 'expense', categoria: string, monto: number, monedaOrigen = 'GTQ') =>
+  ({ tipo, categoria, monto, monedaOrigen })
+
+describe('sumarTransacciones', () => {
+  it('devuelve 0 y 0 sin transacciones', () => {
+    expect(sumarTransacciones([], convertir)).toEqual({ ingresos: 0, gastos: 0 })
+  })
+
+  it('separa ingresos y gastos y convierte cada moneda', () => {
+    const transacciones = [
+      mov('income', 'Salario', 1000),
+      mov('income', 'Salario', 100, 'USD'),
+      mov('expense', 'Comida', 300),
+      mov('expense', 'Viajes', 20, 'EUR'),
+    ]
+    expect(sumarTransacciones(transacciones, convertir)).toEqual({ ingresos: 1800, gastos: 500 })
+  })
+})
+
+describe('gastoPorCategoria', () => {
+  it('sin gastos devuelve una lista vacia, aunque haya ingresos', () => {
+    expect(gastoPorCategoria([], convertir)).toEqual([])
+    expect(gastoPorCategoria([mov('income', 'Salario', 1000)], convertir)).toEqual([])
+  })
+
+  it('junta cada categoria en todas sus monedas y ordena de mayor a menor', () => {
+    const transacciones = [
+      mov('expense', 'Comida', 100),
+      mov('expense', 'Transporte', 50),
+      mov('expense', 'Comida', 25, 'USD'), // 200 GTQ
+      mov('income', 'Comida', 9999), // un ingreso no cuenta como gasto
+      mov('expense', 'Viajes', 15, 'EUR'), // 150 GTQ
+    ]
+    expect(gastoPorCategoria(transacciones, convertir)).toEqual([
+      { categoria: 'Comida', monto: 300, porcentaje: 60 },
+      { categoria: 'Viajes', monto: 150, porcentaje: 30 },
+      { categoria: 'Transporte', monto: 50, porcentaje: 10 },
+    ])
+  })
+
+  it('los porcentajes suman 100', () => {
+    const transacciones = [mov('expense', 'A', 1), mov('expense', 'B', 1), mov('expense', 'C', 1)]
+    const total = gastoPorCategoria(transacciones, convertir).reduce((s, c) => s + c.porcentaje, 0)
+    expect(total).toBeCloseTo(100)
   })
 })

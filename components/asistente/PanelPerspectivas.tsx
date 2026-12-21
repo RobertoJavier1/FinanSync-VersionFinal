@@ -14,6 +14,7 @@ import { useFinanzas } from '@/context/FinanzasContext'
 import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemala'
 import { useGastoPorCategoria, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
+import { sumarTransacciones } from '@/lib/resumenes'
 import EstadoVacio from '@/components/EstadoVacio'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useMetas } from '@/hooks/useMetas'
@@ -105,26 +106,23 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const datosListos = !cargando && !refrescandoTransacciones && !refrescandoGastos &&
     !refrescandoPresupuestos && !refrescandoMetas && !errorGastos && finanzasLoaded && tasasLoaded
 
-  // totales del mes actual convertidos a la moneda preferida del usuario
-  const ingresosMes = useMemo(() =>
-    transactions.filter((t) => t.tipo === 'income' && t.fechaISO?.startsWith(mesActual))
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactions, mesActual, convertir])
+  // solo las del mes actual
+  const delMes = useMemo(
+    () => transactions.filter((t) => t.fechaISO?.startsWith(mesActual)),
+    [transactions, mesActual],
+  )
 
-  const gastosMes = useMemo(() =>
-    transactions.filter((t) => t.tipo === 'expense' && t.fechaISO?.startsWith(mesActual))
-      .reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0),
-    [transactions, mesActual, convertir])
+  // totales del mes actual convertidos a la moneda preferida del usuario
+  const { ingresos: ingresosMes, gastos: gastosMes } = useMemo(
+    () => sumarTransacciones(delMes, convertir),
+    [delMes, convertir],
+  )
 
   // lista unica de categorias con gastos en el mes, se envia a la IA como contexto
-  const categoriasMes = useMemo(() => {
-    const cats = new Set(
-      transactions
-        .filter((t) => t.tipo === 'expense' && t.fechaISO?.startsWith(mesActual))
-        .map((t) => t.categoria)
-    )
-    return Array.from(cats)
-  }, [transactions, mesActual])
+  const categoriasMes = useMemo(
+    () => Array.from(new Set(delMes.filter((t) => t.tipo === 'expense').map((t) => t.categoria))),
+    [delMes],
+  )
 
   // avance de cada presupuesto, se envia a la IA
   const presupuestosConGasto = useMemo(() =>
