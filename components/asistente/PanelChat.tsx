@@ -14,6 +14,7 @@ import { getMetas, diasRestantes } from '@/lib/metas'
 import { getGastoPorCategoria } from '@/lib/reportes'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 import { gastoPorCategoria, sumarTransacciones } from '@/lib/resumenes'
+import { MESES } from '@/lib/meses'
 import { LIMITES_IA } from '@/lib/validar-ia'
 
 interface Message {
@@ -32,8 +33,6 @@ interface ContextoFinanciero {
   presupuestos: { categoria: string; limite: number; gastado: number; porcentaje: number }[]
   metas: { nombre: string; objetivo: number; actual: number; porcentaje: number; diasRestantes: number }[]
 }
-
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
 
 const SUGERENCIAS = [
   '¿Cómo va mi situación financiera este mes?',

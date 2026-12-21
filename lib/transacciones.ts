@@ -6,6 +6,7 @@
 import { supabase } from './supabase/client'
 import type { Database } from './supabase/types'
 import { getCategorias, asegurarCategoria } from './categorias'
+import { formatearFecha } from './meses'
 
 // una fila de la tabla tal como la devuelve Supabase (snake_case, fecha
 // "YYYY-MM-DD"); mapearFilas la convierte en la interfaz Transaccion de la UI
@@ -136,9 +137,3 @@ export async function eliminarTransaccion(id: string): Promise<void> {
   }
 }
 
-// formatea "YYYY-MM-DD" → "14 feb 2026"
-export function formatearFecha(isoDate: string): string {
-  const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']
-  const [y, m, d] = isoDate.split('-').map(Number)
-  return `${d} ${meses[m - 1]} ${y}`
-}

@@ -11,11 +11,7 @@ import {
   convertirEstadoCuenta, crearConvertir, notaTipoCambio, type EstadoCuentaPorMoneda,
 } from '@/lib/calculos-estado-cuenta'
 import type { TipoCambio } from '@/lib/tasas-cambio'
-
-const MESES = [
-  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
-  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
-]
+import { MESES } from '@/lib/meses'
 
 export interface UsuarioReporte {
   idUsuario: string
@@ -95,7 +91,8 @@ export function mesAnterior(hoy = new Date()): { anio: number; mes: number } {
 }
 
 export function nombreDelMes(mes: number): string {
-  return MESES[mes - 1] ?? ''
+  // en minusculas, como siempre ha salido en el PDF y en el correo ("1 de noviembre de 2026")
+  return MESES[mes - 1]?.toLowerCase() ?? ''
 }
 
 function monto(valor: number, moneda: string): string {

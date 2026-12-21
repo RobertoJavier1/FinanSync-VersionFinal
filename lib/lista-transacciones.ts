@@ -5,6 +5,7 @@
 // título de día. Son funciones puras para poder probarlas sin React.
 
 import { isoLocal } from './fecha-local'
+import { MESES_CORTOS } from './meses'
 
 export const POR_PAGINA = 20
 
@@ -37,7 +38,6 @@ export function paginar<T>(items: T[], pagina: number, porPagina = POR_PAGINA): 
 }
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 // "Hoy", "Ayer" o "Lunes 8 dic". La fecha se arma con sus números y no con
 // new Date("YYYY-MM-DD"), que la tomaría como UTC y en Guatemala caería en el
@@ -48,7 +48,7 @@ export function tituloDia(fechaISO: string, hoy: Date): string {
   const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1)
   if (fechaISO === isoLocal(hoy)) return 'Hoy'
   if (fechaISO === isoLocal(ayer)) return 'Ayer'
-  return `${DIAS[fecha.getDay()]} ${dia} ${MESES[mes - 1]}`
+  return `${DIAS[fecha.getDay()]} ${dia} ${MESES_CORTOS[mes - 1].toLowerCase()}`
 }
 
 // primer y último día del mes como "YYYY-MM-DD", para el min y max del

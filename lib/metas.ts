@@ -2,6 +2,7 @@
 // Migrado desde la colección `metas` de Firestore (Firebase); la interfaz pública no cambia.
 import { supabase } from './supabase/client'
 import type { NombreIcono } from './iconos'
+import { formatearFecha } from './meses'
 
 export interface Meta {
   id: string
@@ -120,9 +121,7 @@ export async function eliminarMeta(id: string): Promise<void> {
 // formatea "YYYY-MM-DD" → "30 dic 2026"
 export function formatearFechaMeta(isoDate: string): string {
   if (!isoDate) return 'Sin fecha'
-  const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']
-  const [y, m, d] = isoDate.split('-').map(Number)
-  return `${d} ${meses[m - 1]} ${y}`
+  return formatearFecha(isoDate)
 }
 
 // dias hasta la fecha limite; vive en lib/fecha-local.ts para poder probarla

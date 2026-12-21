@@ -8,7 +8,7 @@ import {
 import { TrendingUp, TrendingDown, Download, BarChart3 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
-import { MESES } from '@/context/PeriodoContext'
+import { MESES_CORTOS } from '@/lib/meses'
 import { useComparativaMensual, usePromedioCategoria } from '@/hooks/useReportes'
 import { useSaldoTotal } from '@/hooks/useTransacciones'
 import EstadoVacio from '@/components/EstadoVacio'
@@ -30,7 +30,7 @@ export default function ReportesPage() {
 
   const comparativa = useMemo(
     () => comparativaPorPeriodo(filasComparativa, vista, convertir).map((p) => ({
-      label: vista === 'mensual' ? `${MESES[p.mes - 1]} ${p.anio}` : `${p.anio}`,
+      label: vista === 'mensual' ? `${MESES_CORTOS[p.mes - 1]} ${p.anio}` : `${p.anio}`,
       ingresos: p.ingresos,
       gastos: p.gastos,
     })),
