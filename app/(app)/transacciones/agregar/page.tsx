@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones'
 import { validarImagenFactura } from '@/lib/validar-imagen'
-import { isoLocal } from '@/lib/fecha-local'
+import { esFechaISO, isoLocal } from '@/lib/fecha-local'
 import { ERROR_MONTO, leerMonto } from '@/lib/monto'
 
 const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
@@ -51,6 +51,11 @@ export default function AgregarTransaccionPage() {
   const [mostrarNuevaCategoria, setMostrarNuevaCategoria] = useState(false)
   const [nuevaCategoriaInput, setNuevaCategoriaInput] = useState('')
   const [errorCategoria, setErrorCategoria] = useState('')
+  // si la transaccion se guardo pero la imagen de la factura no se pudo subir,
+  // aqui queda su id para reintentar la subida sin crear otra transaccion
+  const [idGuardada, setIdGuardada] = useState<string | null>(null)
+  const [errorSubida, setErrorSubida] = useState('')
+  const [subiendoFactura, setSubiendoFactura] = useState(false)
   const inputCamaraRef = useRef<HTMLInputElement>(null)
   const inputArchivoRef = useRef<HTMLInputElement>(null)
 
@@ -113,7 +118,12 @@ export default function AgregarTransaccionPage() {
       if (data.descripcion) setDescription((prev) => prev || data.descripcion!)
       // la fecha ya trae un valor por defecto (hoy), asi que la tratamos como
       // "vacia" solo si el usuario no la ha cambiado todavia
-      if (data.fecha) setDate((prev) => (prev === hoyISO() ? data.fecha! : prev))
+      // el servidor ya descarta las fechas mal formadas, pero se revisa otra vez:
+      // un valor que no es YYYY-MM-DD deja vacio el <input type="date">
+      if (esFechaISO(data.fecha)) {
+        const fecha = data.fecha
+        setDate((prev) => (prev === hoyISO() ? fecha : prev))
+      }
       // si la categoria ya existe, la seleccionamos directo; si no, se ofrece
       // como sugerencia para agregarla (no se crea sola, el usuario decide)
       if (data.categoria) {
@@ -175,9 +185,67 @@ export default function AgregarTransaccionPage() {
     }
   }
 
+  // el prefijo ['transacciones', user.id] cubre la lista del mes, los
+  // resumenes y el gasto por categoria. refetchType 'all' los vuelve a pedir
+  // aunque no esten en pantalla, y se espera antes de navegar: asi la lista
+  // ya llega con la transaccion nueva en vez de mostrar un momento la vieja.
+  // va despues de subir la factura para que la lista ya traiga su imagen.
+  // la transaccion ya se guardo: si recargar falla o tarda mas de 3 s se
+  // navega igual (la lista se recarga sola al abrir) y no se muestra error
+  async function irALista() {
+    if (user) {
+      try {
+        await Promise.race([
+          queryClient.invalidateQueries({ queryKey: ['transacciones', user.id], refetchType: 'all' }),
+          new Promise((resolver) => setTimeout(resolver, 3000)),
+        ])
+      } catch (errorRecarga) {
+        console.error('No se pudo recargar la lista de transacciones:', errorRecarga)
+      }
+    }
+    router.push('/transacciones')
+  }
+
+  // sube la imagen de una transaccion ya guardada. si falla no se navega: se
+  // avisa al usuario y se le ofrece reintentar o seguir sin la imagen
+  async function subirFacturaDe(idTransaccion: string, imagen: File): Promise<boolean> {
+    try {
+      await subirFacturaTransaccion(idTransaccion, imagen)
+      return true
+    } catch (errorFactura) {
+      console.error('Error al subir la imagen de la factura:', errorFactura)
+      // la transaccion ya existe: se marca la lista como vieja por si el
+      // usuario sale por el menu lateral en vez de usar los botones del aviso
+      if (user) queryClient.invalidateQueries({ queryKey: ['transacciones', user.id] })
+      setIdGuardada(idTransaccion)
+      setErrorSubida(
+        errorFactura instanceof Error && errorFactura.message
+          ? errorFactura.message
+          : 'Error al guardar la imagen de la factura',
+      )
+      return false
+    }
+  }
+
+  async function handleReintentarSubida() {
+    // el boton esta deshabilitado sin imagen, y la imagen ya no se puede quitar
+    if (!idGuardada || !facturaImagen) return
+    setSubiendoFactura(true)
+    setErrorSubida('')
+    const subida = await subirFacturaDe(idGuardada, facturaImagen)
+    if (subida) {
+      await irALista()
+    } else {
+      setSubiendoFactura(false)
+    }
+  }
+
   async function handleGuardar(e: React.FormEvent) {
     e.preventDefault()
     if (!user) return
+    // ya se guardo y solo fallo la imagen: volver a enviar crearia otra
+    // transaccion igual. desde aqui solo se reintenta la subida o se sigue
+    if (idGuardada) return
     // sin esto, una transaccion guardada antes de que cargue la configuracion
     // se guardaria en GTQ aunque la moneda del usuario sea otra
     if (!finanzasLoaded) {
@@ -207,32 +275,11 @@ export default function AgregarTransaccionPage() {
         monedaOrigen: finanzas.moneda,
       })
 
-      // la transaccion ya se guardo; si falla subir la imagen no se bloquea
-      // la navegacion, solo se pierde el respaldo de la factura
-      if (facturaImagen) {
-        try {
-          await subirFacturaTransaccion(idTransaccion, facturaImagen)
-        } catch (errorFactura) {
-          console.error('Error al subir la imagen de la factura:', errorFactura)
-        }
-      }
+      // la transaccion ya se guardo. si la imagen no se sube, el usuario se
+      // queda en esta pantalla con el aviso para reintentar
+      if (facturaImagen && !(await subirFacturaDe(idTransaccion, facturaImagen))) return
 
-      // el prefijo ['transacciones', user.id] cubre la lista del mes, los
-      // resumenes y el gasto por categoria. refetchType 'all' los vuelve a pedir
-      // aunque no esten en pantalla, y se espera antes de navegar: asi la lista
-      // ya llega con la transaccion nueva en vez de mostrar un momento la vieja.
-      // va despues de subir la factura para que la lista ya traiga su imagen.
-      // la transaccion ya se guardo: si recargar falla o tarda mas de 3 s se
-      // navega igual (la lista se recarga sola al abrir) y no se muestra error
-      try {
-        await Promise.race([
-          queryClient.invalidateQueries({ queryKey: ['transacciones', user.id], refetchType: 'all' }),
-          new Promise((resolver) => setTimeout(resolver, 3000)),
-        ])
-      } catch (errorRecarga) {
-        console.error('No se pudo recargar la lista de transacciones:', errorRecarga)
-      }
-      router.push('/transacciones')
+      await irALista()
     } catch {
       setError('Error al guardar la transacción. Intenta de nuevo.')
     } finally {
@@ -254,6 +301,10 @@ export default function AgregarTransaccionPage() {
 
       {/* Form */}
       <form onSubmit={handleGuardar} className="max-w-2xl mx-auto bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-8 space-y-6">
+        {/* con la transaccion ya guardada (solo fallo la imagen) los campos se
+            bloquean: un cambio ya no se guardaria, y elegir otra foto gastaria
+            una lectura de factura del dia */}
+        <fieldset disabled={idGuardada !== null} className="space-y-6 min-w-0 disabled:opacity-60">
         {/* Escanear o subir factura */}
         <div>
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
@@ -514,12 +565,44 @@ export default function AgregarTransaccionPage() {
             className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-green-500 resize-none text-sm"
           />
         </div>
+        </fieldset>
 
         {error && (
           <p className="text-red-500 text-sm text-center">{error}</p>
         )}
 
-        {/* Buttons */}
+        {idGuardada ? (
+          // la transaccion ya esta guardada: en vez de Guardar (que crearia
+          // otra igual) se ofrece reintentar la subida o seguir sin la imagen
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 space-y-3"
+          >
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              La transacción se guardó, pero la imagen de la factura no se pudo subir
+              {errorSubida ? `: ${errorSubida}` : '.'}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={irALista}
+                disabled={subiendoFactura}
+                className="w-full py-2.5 border border-amber-300 dark:border-amber-700 rounded-lg text-amber-700 dark:text-amber-400 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50 transition-colors text-sm"
+              >
+                Continuar sin imagen
+              </button>
+              <button
+                type="button"
+                onClick={handleReintentarSubida}
+                disabled={subiendoFactura || !facturaImagen}
+                className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg font-medium transition-colors text-sm"
+              >
+                {subiendoFactura ? 'Subiendo...' : 'Reintentar subida'}
+              </button>
+            </div>
+          </div>
+        ) : (
+        /* Buttons */
         <div className="grid grid-cols-2 gap-3 pt-2">
           <Link href="/transacciones">
             <button
@@ -538,6 +621,7 @@ export default function AgregarTransaccionPage() {
             {!finanzasLoaded ? 'Cargando...' : loading ? 'Guardando...' : 'Guardar Transacción'}
           </button>
         </div>
+        )}
       </form>
     </div>
   )

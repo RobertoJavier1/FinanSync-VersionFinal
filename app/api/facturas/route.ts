@@ -4,6 +4,7 @@ import { consumirUsoIA } from '@/lib/limites-ia'
 import { leerTextoFactura } from '@/lib/vision'
 import { extraerTextoVertex, llamarVertexConRespaldo } from '@/lib/vertex'
 import { MENSAJE_IMAGEN_GRANDE, peticionDemasiadoGrande, validarImagenFactura } from '@/lib/validar-imagen'
+import { esFechaISO } from '@/lib/fecha-local'
 
 // umbral para confiar en el OCR. por debajo de esto lo que saco Vision no da
 // para interpretar una factura, asi que se prefiere mandarle la imagen al
@@ -149,11 +150,19 @@ Si la imagen está borrosa, incompleta o no es una factura, responde con "es_fac
       return NextResponse.json({ error: 'No se pudo leer la factura, intenta con otra imagen' }, { status: 422 })
     }
 
-    if (!resultado.es_factura) {
+    if (!resultado || typeof resultado !== 'object' || !resultado.es_factura) {
       return NextResponse.json({ error: 'La imagen no parece ser una factura legible' }, { status: 422 })
     }
 
-    return NextResponse.json(resultado)
+    // se le pide "YYYY-MM-DD", pero el modelo a veces responde "20/12/2026",
+    // con hora o una fecha que no existe. en ese caso se manda null y el
+    // formulario se queda con la fecha que ya tenia (hoy, o la del usuario)
+    const fecha = esFechaISO(resultado.fecha) ? resultado.fecha : null
+    if (resultado.fecha != null && fecha === null) {
+      console.error('Fecha de factura con formato invalido, se descarta:', resultado.fecha)
+    }
+
+    return NextResponse.json({ ...resultado, fecha })
   } catch (error) {
     console.error('Factura OCR error:', error)
     return NextResponse.json({ error: 'Error al procesar la imagen' }, { status: 500 })

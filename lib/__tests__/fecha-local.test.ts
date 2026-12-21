@@ -1,7 +1,7 @@
 // Pruebas de lib/fecha-local.ts. Las fechas se arman con sus números (hora
 // local), así que dan lo mismo en cualquier zona horaria.
 import { describe, expect, it } from 'vitest'
-import { diasRestantes, isoLocal } from '@/lib/fecha-local'
+import { diasRestantes, esFechaISO, isoLocal } from '@/lib/fecha-local'
 
 describe('diasRestantes', () => {
   it('da lo mismo a cualquier hora del día', () => {
@@ -37,5 +37,31 @@ describe('isoLocal', () => {
 
   it('recién pasada la medianoche ya es el día nuevo, con ceros a la izquierda', () => {
     expect(isoLocal(new Date(2027, 0, 1, 0, 5))).toBe('2027-01-01')
+  })
+})
+
+describe('esFechaISO', () => {
+  it('acepta fechas YYYY-MM-DD que existen, incluido el 29 de febrero bisiesto', () => {
+    expect(esFechaISO('2026-12-20')).toBe(true)
+    expect(esFechaISO('2027-01-01')).toBe(true)
+    expect(esFechaISO('2028-02-29')).toBe(true)
+  })
+
+  it('rechaza otros formatos que puede devolver Gemini', () => {
+    for (const valor of ['20/12/2026', '2026-12-20T10:00:00', '2026-1-5', ' 2026-12-20', '2026/12/20', '']) {
+      expect(esFechaISO(valor)).toBe(false)
+    }
+  })
+
+  it('rechaza fechas que no existen en el calendario', () => {
+    for (const valor of ['2026-02-30', '2027-02-29', '2026-13-01', '2026-00-10', '2026-04-31', '2026-12-00']) {
+      expect(esFechaISO(valor)).toBe(false)
+    }
+  })
+
+  it('rechaza lo que no es texto', () => {
+    for (const valor of [null, undefined, 20261220, {}, ['2026-12-20']]) {
+      expect(esFechaISO(valor)).toBe(false)
+    }
   })
 })
