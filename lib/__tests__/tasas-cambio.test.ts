@@ -1,6 +1,6 @@
 // Pruebas de lib/tasas-cambio.ts con fetch simulado: no salen a internet.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { leerTipoCambio, obtenerTipoCambio } from '@/lib/tasas-cambio'
+import { leerTasas, leerTipoCambio, obtenerTipoCambio } from '@/lib/tasas-cambio'
 
 const valido = { date: '2026-12-18', usd: { usd: 1, gtq: 7.63 } }
 const responder = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status })
@@ -36,5 +36,17 @@ describe('obtenerTipoCambio', () => {
     vi.stubGlobal('fetch', fetchFalso)
     expect(await obtenerTipoCambio()).toBeNull()
     expect(fetchFalso).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('leerTasas', () => {
+  it('se queda con las tasas que son numeros positivos', () => {
+    expect(leerTasas({ usd: 1, gtq: 7.63, mxn: '19', eur: 0, cop: -1, ars: NaN })).toEqual({ usd: 1, gtq: 7.63 })
+  })
+
+  it('un error o algo que no es objeto da null, no tasas vacias', () => {
+    for (const malo of [null, undefined, {}, { error: 'No se pudo obtener el tipo de cambio' }, 'hola', 7.63, [7.63]]) {
+      expect(leerTasas(malo)).toBeNull()
+    }
   })
 })
