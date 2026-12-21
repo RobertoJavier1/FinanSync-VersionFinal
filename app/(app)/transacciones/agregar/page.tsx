@@ -214,6 +214,9 @@ export default function AgregarTransaccionPage() {
       return true
     } catch (errorFactura) {
       console.error('Error al subir la imagen de la factura:', errorFactura)
+      // la transaccion ya existe: se marca la lista como vieja por si el
+      // usuario sale por el menu lateral en vez de usar los botones del aviso
+      if (user) queryClient.invalidateQueries({ queryKey: ['transacciones', user.id] })
       setIdGuardada(idTransaccion)
       setErrorSubida(
         errorFactura instanceof Error && errorFactura.message
@@ -225,12 +228,8 @@ export default function AgregarTransaccionPage() {
   }
 
   async function handleReintentarSubida() {
-    if (!idGuardada) return
-    // sin imagen (el usuario la quito) no hay nada que reintentar
-    if (!facturaImagen) {
-      await irALista()
-      return
-    }
+    // el boton esta deshabilitado sin imagen, y la imagen ya no se puede quitar
+    if (!idGuardada || !facturaImagen) return
     setSubiendoFactura(true)
     setErrorSubida('')
     const subida = await subirFacturaDe(idGuardada, facturaImagen)
@@ -302,6 +301,10 @@ export default function AgregarTransaccionPage() {
 
       {/* Form */}
       <form onSubmit={handleGuardar} className="max-w-2xl mx-auto bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-8 space-y-6">
+        {/* con la transaccion ya guardada (solo fallo la imagen) los campos se
+            bloquean: un cambio ya no se guardaria, y elegir otra foto gastaria
+            una lectura de factura del dia */}
+        <fieldset disabled={idGuardada !== null} className="space-y-6 min-w-0 disabled:opacity-60">
         {/* Escanear o subir factura */}
         <div>
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
@@ -562,6 +565,7 @@ export default function AgregarTransaccionPage() {
             className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-2 focus:ring-green-500 resize-none text-sm"
           />
         </div>
+        </fieldset>
 
         {error && (
           <p className="text-red-500 text-sm text-center">{error}</p>
