@@ -20,3 +20,22 @@ export function diasRestantes(isoDate: string, hoy: Date = new Date()): number {
   const actual = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())
   return Math.max(0, Math.round((limite - actual) / (1000 * 60 * 60 * 24)))
 }
+
+// true si `valor` es una fecha "YYYY-MM-DD" que existe en el calendario.
+//
+// Sirve para la fecha que devuelve Gemini al leer una factura: puede venir en
+// otro formato ("20/12/2026"), con hora, o inventada ("2026-02-30"). Un
+// <input type="date"> con un valor así se queda vacío, y si llegara a guardarse
+// la transacción caería en el mes equivocado o la base la rechazaría.
+export function esFechaISO(valor: unknown): valor is string {
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false
+  const [anio, mes, dia] = valor.split('-').map(Number)
+  // Date.UTC corre los valores fuera de rango (30 de febrero → 2 de marzo):
+  // si al leerla de vuelta no da los mismos números, la fecha no existe
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia))
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  )
+}
