@@ -15,6 +15,7 @@ import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemal
 import { useGastoPorCategoria, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 import { sumarTransacciones } from '@/lib/resumenes'
+import { SIMBOLOS } from '@/lib/monedas'
 import EstadoVacio from '@/components/EstadoVacio'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useMetas } from '@/hooks/useMetas'
@@ -62,9 +63,6 @@ async function pedirPerspectivas(payload: object, forzar: boolean): Promise<Resp
 function formatearGenerado(iso: string): string {
   return new Date(iso).toLocaleString('es-GT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
-
-// simbolo de cada moneda para mostrar el ahorro sugerido en las perspectivas
-const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
 
 // puntaje entre 40 y 100 basado en la tasa de ahorro del mes
 function calcularHealthScore(ingresos: number, gastos: number): number {

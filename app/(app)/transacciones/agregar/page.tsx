@@ -11,8 +11,7 @@ import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones
 import { validarImagenFactura } from '@/lib/validar-imagen'
 import { isoLocal } from '@/lib/fecha-local'
 import { ERROR_MONTO, leerMonto } from '@/lib/monto'
-
-const SIMBOLOS: Record<string, string> = { MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$' }
+import { SIMBOLOS } from '@/lib/monedas'
 
 function hoyISO() {
   return isoLocal(new Date())
