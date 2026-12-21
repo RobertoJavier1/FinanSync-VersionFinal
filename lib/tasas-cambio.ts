@@ -1,10 +1,12 @@
-// Tasas de cambio para el job del estado de cuenta mensual.
+// Tasas de cambio: la fuente, cómo se revisa su respuesta y la petición que
+// usa el job del estado de cuenta mensual.
 //
-// Es la misma fuente que usa /api/tipo-cambio. Aquí se pide directo porque el
-// job corre sin sesión y esa ruta la exige.
+// /api/tipo-cambio usa la misma fuente y la misma revisión. El job pide directo
+// porque corre sin sesión y esa ruta la exige.
 import type { Tasas } from '@/lib/calculos-estado-cuenta'
 
-const URL_TASAS = 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json'
+/** Tasas relativas al USD, en la llave `usd` de la respuesta. */
+export const URL_TASAS = 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json'
 const TIEMPO_LIMITE_MS = 10_000
 const INTENTOS = 2
 
@@ -14,17 +16,28 @@ export interface TipoCambio {
   tasas: Tasas
 }
 
+/**
+ * Se queda solo con las tasas que son números positivos. null si no queda
+ * ninguna o si no es un objeto: así un error (`{}`, un texto) no se toma como
+ * tasas válidas.
+ */
+export function leerTasas(valor: unknown): Tasas | null {
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) return null
+
+  const tasas: Tasas = {}
+  for (const [moneda, tasa] of Object.entries(valor)) {
+    if (typeof tasa === 'number' && Number.isFinite(tasa) && tasa > 0) tasas[moneda] = tasa
+  }
+  return Object.keys(tasas).length > 0 ? tasas : null
+}
+
 /** Revisa la respuesta: si cambia de formato es null, no una tasa inventada. */
 export function leerTipoCambio(valor: unknown): TipoCambio | null {
   const v = valor as { date?: unknown; usd?: unknown } | null
   if (typeof v?.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return null
-  if (typeof v.usd !== 'object' || v.usd === null) return null
 
-  const tasas: Tasas = {}
-  for (const [moneda, tasa] of Object.entries(v.usd)) {
-    if (typeof tasa === 'number' && Number.isFinite(tasa) && tasa > 0) tasas[moneda] = tasa
-  }
-  return Object.keys(tasas).length > 0 ? { fecha: v.date, tasas } : null
+  const tasas = leerTasas(v.usd)
+  return tasas ? { fecha: v.date, tasas } : null
 }
 
 /**

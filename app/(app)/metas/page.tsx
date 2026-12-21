@@ -31,7 +31,7 @@ export default function MetasPage() {
   const { notif } = useNotif()
   // finanzasLoaded: hasta que es true, finanzas.moneda es GTQ por defecto y no
   // la del usuario; crear o aportar antes guardaria el monto en la moneda equivocada
-  const { finanzas, finanzasLoaded, formatear, convertir, convertirEntre } = useFinanzas()
+  const { finanzas, finanzasLoaded, tasasLoaded, tasasError, formatear, convertir, convertirEntre } = useFinanzas()
   const confirmar = useConfirmar()
   const { data: metasGuardadas = [], isPending: loading } = useMetas(user?.id)
   const vacio = !loading && metasGuardadas.length === 0
@@ -175,9 +175,21 @@ export default function MetasPage() {
     }
     // sin tasas de cambio, convertirEntre devuelve el monto sin convertir: entre
     // monedas distintas se guardaria un aporte equivocado
-    if (finanzas.moneda !== monedaOrigen && convertirEntre(1, finanzas.moneda, monedaOrigen) === 1) {
-      setErrorContribucion('No se pudo obtener el tipo de cambio. Recarga la página e intenta de nuevo.')
-      return
+    if (finanzas.moneda !== monedaOrigen) {
+      if (tasasError) {
+        setErrorContribucion('No se pudo obtener el tipo de cambio. Recarga la página e intenta de nuevo.')
+        return
+      }
+      if (!tasasLoaded) {
+        setErrorContribucion('Todavía se está cargando el tipo de cambio. Intenta de nuevo en un momento.')
+        return
+      }
+      // las tasas cargaron pero falta una de las dos monedas: convertirEntre
+      // tambien devuelve el monto sin convertir
+      if (convertirEntre(1, finanzas.moneda, monedaOrigen) === 1) {
+        setErrorContribucion('No hay tipo de cambio para esta moneda. Recarga la página e intenta de nuevo.')
+        return
+      }
     }
 
     setAportando(true)

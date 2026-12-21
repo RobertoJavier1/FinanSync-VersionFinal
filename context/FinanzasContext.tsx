@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import { useAuth } from './AuthContext'
 import { supabase } from '@/lib/supabase/client'
 import { getCategorias, agregarCategoria, eliminarCategoria } from '@/lib/categorias'
+import { leerTasas } from '@/lib/tasas-cambio'
 
 // lista que se muestra mientras cargan las categorias reales del usuario. El
 // trigger de la base crea estas mismas al registrarse (más 'Ahorro').
@@ -32,6 +33,9 @@ interface FinanzasContextValue {
   // true cuando termino la peticion de tasas de cambio, haya salido bien o mal.
   // antes de eso convertir() devuelve los montos sin convertir
   tasasLoaded: boolean
+  // true si no se pudieron obtener las tasas. convertir() deja los montos sin
+  // convertir, asi que no se debe guardar nada que dependa de una conversion
+  tasasError: boolean
   guardar: (vals: FinanzasState) => Promise<void>
   // convierte un monto desde su moneda de origen a la moneda activa del usuario
   convertir: (monto: number, monedaOrigen: string) => number
@@ -48,6 +52,7 @@ const FinanzasContext = createContext<FinanzasContextValue>({
   finanzasError: false,
   recargarFinanzas: () => {},
   tasasLoaded: false,
+  tasasError: false,
   guardar: async () => {},
   convertir: (monto) => monto,
   convertirEntre: (monto) => monto,
@@ -70,6 +75,7 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   // tasas de cambio relativas al USD, ej. { gtq: 7.75, mxn: 17.37, eur: 0.92 }
   const [tasas, setTasas] = useState<Record<string, number> | null>(null)
   const [tasasLoaded, setTasasLoaded] = useState(false)
+  const [tasasError, setTasasError] = useState(false)
 
   // carga la moneda desde `usuarios` y las categorias desde `categorias`
   useEffect(() => {
@@ -113,9 +119,18 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   // se llama una sola vez al montar el proveedor
   useEffect(() => {
     fetch('/api/tipo-cambio')
-      .then((r) => r.json())
-      .then(setTasas)
-      .catch(console.error)
+      .then(async (r) => {
+        // la ruta responde 502 con { error } si la API de tasas falla: antes
+        // ese objeto se guardaba como si fueran tasas
+        if (!r.ok) throw new Error(`/api/tipo-cambio respondio ${r.status}`)
+        const tasasLeidas = leerTasas(await r.json())
+        if (!tasasLeidas) throw new Error('/api/tipo-cambio devolvio un formato inesperado')
+        setTasas(tasasLeidas)
+      })
+      .catch((e) => {
+        console.error(e)
+        setTasasError(true)
+      })
       // tambien si falla: quien espera las tasas no debe quedarse esperando
       // para siempre; sin tasas, convertir() deja los montos como estan
       .finally(() => setTasasLoaded(true))
@@ -190,7 +205,7 @@ export function FinanzasProvider({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, finanzasError, recargarFinanzas, tasasLoaded, guardar, convertir, convertirEntre, formatear }}>
+    <FinanzasContext.Provider value={{ finanzas, finanzasLoaded, finanzasError, recargarFinanzas, tasasLoaded, tasasError, guardar, convertir, convertirEntre, formatear }}>
       {children}
     </FinanzasContext.Provider>
   )
