@@ -7,10 +7,7 @@ import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { useConfirmar } from '@/context/ConfirmContext'
 import { usePeriodo } from '@/context/PeriodoContext'
-
-const SIMBOLOS: Record<string, string> = {
-  MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
-}
+import { SIMBOLOS } from '@/lib/monedas'
 import { agregarPresupuesto, eliminarPresupuesto, Presupuesto, PresupuestoDuplicadoError, COLORES_PRESUPUESTO, ICONOS_PRESUPUESTO } from '@/lib/presupuestos'
 import { progresoPresupuestos, totalPresupuestos } from '@/lib/progreso'
 import { ERROR_MONTO, leerMonto } from '@/lib/monto'

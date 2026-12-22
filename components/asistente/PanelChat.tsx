@@ -13,6 +13,8 @@ import { getPresupuestos } from '@/lib/presupuestos'
 import { getMetas, diasRestantes } from '@/lib/metas'
 import { getGastoPorCategoria } from '@/lib/reportes'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
+import { gastoPorCategoria, sumarTransacciones } from '@/lib/resumenes'
+import { MESES } from '@/lib/meses'
 import { LIMITES_IA } from '@/lib/validar-ia'
 
 interface Message {
@@ -31,8 +33,6 @@ interface ContextoFinanciero {
   presupuestos: { categoria: string; limite: number; gastado: number; porcentaje: number }[]
   metas: { nombre: string; objetivo: number; actual: number; porcentaje: number; diasRestantes: number }[]
 }
-
-const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
 
 const SUGERENCIAS = [
   '¿Cómo va mi situación financiera este mes?',
@@ -96,17 +96,11 @@ export default function PanelChat({ pregunta = null }: Props) {
           }),
         ])
 
-        const ingresosMes = delMes.filter((t) => t.tipo === 'income').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
-        const gastosMes   = delMes.filter((t) => t.tipo === 'expense').reduce((s, t) => s + convertir(t.monto, t.monedaOrigen), 0)
+        const { ingresos: ingresosMes, gastos: gastosMes } = sumarTransacciones(delMes, convertir)
 
-        // agrupa gastos por categoría con conversión
-        const porCategoria: Record<string, number> = {}
-        delMes.filter((t) => t.tipo === 'expense').forEach((t) => {
-          porCategoria[t.categoria] = (porCategoria[t.categoria] || 0) + convertir(t.monto, t.monedaOrigen)
-        })
-        const categorias = Object.entries(porCategoria)
-          .sort((a, b) => b[1] - a[1])
-          .map(([nombre, monto]) => ({ nombre, monto }))
+        // gasto de cada categoria, de mayor a menor, con la forma que espera /api/chat
+        const categorias = gastoPorCategoria(delMes, convertir)
+          .map((c) => ({ nombre: c.categoria, monto: c.monto }))
 
         // avance de cada presupuesto, con el mismo calculo que la pagina de Presupuestos
         const presupuestosConGasto = progresoPresupuestos(presupuestos, gastos, convertir).map((p) => ({

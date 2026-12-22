@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { SIMBOLOS } from '@/lib/monedas'
 import { useAuth } from './AuthContext'
 import { supabase } from '@/lib/supabase/client'
 import { getCategorias, agregarCategoria, eliminarCategoria } from '@/lib/categorias'
@@ -9,11 +10,6 @@ import { leerTasas } from '@/lib/tasas-cambio'
 // lista que se muestra mientras cargan las categorias reales del usuario. El
 // trigger de la base crea estas mismas al registrarse (más 'Ahorro').
 const CATEGORIAS_DEFAULT = ['Alimentación', 'Transporte', 'Entretenimiento', 'Salud', 'Educación', 'Vivienda', 'Ropa']
-
-// simbolo visual de cada moneda soportada
-const SIMBOLOS: Record<string, string> = {
-  MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
-}
 
 // configuracion financiera del usuario: la moneda vive en `usuarios` y las
 // categorias son filas de la tabla `categorias`

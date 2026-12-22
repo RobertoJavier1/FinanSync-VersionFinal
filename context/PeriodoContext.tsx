@@ -1,8 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState } from 'react'
-
-export const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+import { MESES_CORTOS } from '@/lib/meses'
 
 interface Periodo {
   mes: number   // 1-12
@@ -24,7 +23,7 @@ function periodoActual(): Periodo {
 
 const PeriodoContext = createContext<PeriodoContextType>({
   ...periodoActual(),
-  mesNombre: MESES[new Date().getMonth()],
+  mesNombre: MESES_CORTOS[new Date().getMonth()],
   esMesActual: true,
   mesAnterior: () => {},
   mesSiguiente: () => {},
@@ -60,7 +59,7 @@ export function PeriodoProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <PeriodoContext.Provider
-      value={{ ...periodo, mesNombre: MESES[periodo.mes - 1], esMesActual, mesAnterior, mesSiguiente, irAMes }}
+      value={{ ...periodo, mesNombre: MESES_CORTOS[periodo.mes - 1], esMesActual, mesAnterior, mesSiguiente, irAMes }}
     >
       {children}
     </PeriodoContext.Provider>

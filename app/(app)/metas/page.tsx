@@ -6,10 +6,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { useConfirmar } from '@/context/ConfirmContext'
-
-const SIMBOLOS: Record<string, string> = {
-  MXN: '$', USD: '$', EUR: '€', GTQ: 'Q', COP: '$', ARS: '$',
-}
+import { SIMBOLOS } from '@/lib/monedas'
 import {
   agregarMeta, eliminarMeta, aportarAMeta,
   Meta, COLORES_META, ICONOS_META, formatearFechaMeta, diasRestantes,

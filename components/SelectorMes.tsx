@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { usePeriodo, MESES } from '@/context/PeriodoContext'
+import { usePeriodo } from '@/context/PeriodoContext'
+import { MESES_CORTOS } from '@/lib/meses'
 
 // ultimos 10 anios + el actual: suficiente para el historial normal de un usuario
 const ANIOS = Array.from({ length: 11 }, (_, i) => new Date().getFullYear() - i)
@@ -49,7 +50,7 @@ export default function SelectorMes() {
               onChange={(e) => { irAMes(Number(e.target.value), anio); setAbierto(false) }}
               className="px-2 py-1.5 bg-slate-100 dark:bg-slate-700 rounded text-sm text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
             >
-              {MESES.map((nombre, i) => (
+              {MESES_CORTOS.map((nombre, i) => (
                 <option key={nombre} value={i + 1}>{nombre}</option>
               ))}
             </select>
