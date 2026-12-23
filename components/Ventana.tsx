@@ -10,7 +10,7 @@ interface Props {
   // no tiene uno visible, el texto
   idTitulo?: string
   etiqueta?: string
-  // se llama con Escape. la pagina hace lo mismo que con su boton de cerrar
+  // se llama con Escape. la pagina decide si cierra la ventana o cancela solo algo
   onCerrar: () => void
   onClick?: (e: React.MouseEvent) => void
   className?: string

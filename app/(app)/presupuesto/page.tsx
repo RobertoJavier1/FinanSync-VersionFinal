@@ -113,6 +113,16 @@ export default function PresupuestoPage() {
     setErrorCategoria('')
   }
 
+  // Escape con la categoria nueva abierta cancela solo eso, este el foco donde
+  // este (el campo, sus botones u otro lado): si no, cerraria toda la ventana y
+  // se perderia lo escrito. mientras se guarda no cierra, para que se vea el
+  // error si falla
+  function alPresionarEscape() {
+    if (saving) return
+    if (mostrarNuevaCategoria) cancelarNuevaCategoria()
+    else cerrarCrear()
+  }
+
   async function handleCrear() {
     if (!user) return
     if (!finanzasLoaded) {
@@ -341,7 +351,7 @@ export default function PresupuestoPage() {
         <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <Ventana
             idTitulo="titulo-crear-presupuesto"
-            onCerrar={cerrarCrear}
+            onCerrar={alPresionarEscape}
             className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex justify-between items-center mb-5">
@@ -372,12 +382,6 @@ export default function PresupuestoPage() {
                         if (e.key === 'Enter') {
                           e.preventDefault()
                           handleAgregarCategoria()
-                        }
-                        // Escape cancela solo la categoria nueva: sin esto
-                        // cerraria toda la ventana y se perderia lo escrito
-                        if (e.key === 'Escape') {
-                          e.stopPropagation()
-                          cancelarNuevaCategoria()
                         }
                       }}
                       placeholder="Nombre de la categoría"
