@@ -83,7 +83,27 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const { finanzas, finanzasLoaded, tasasLoaded, convertir, formatear } = useFinanzas()
   const isDark = tema === 'oscuro'
 
-  const now = new Date()
+  // fecha de hoy, fija entre renders: de aqui salen el mes que se analiza y el
+  // dia del limite. se actualiza sola a la medianoche de Guatemala para que, si
+  // la pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar" y
+  // el dia 1 se pase al mes nuevo.
+  // el temporizador se vuelve a programar cada vez que se cumple: si la compu
+  // se suspendio o el reloj se ajusto y se cumple antes de tiempo, el dia no
+  // cambia pero se programa de nuevo hasta la siguiente medianoche
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const programar = () => {
+      timer = setTimeout(() => {
+        setNow(new Date())
+        programar()
+      }, msHastaMedianocheGuatemala(new Date()) + 1000)
+    }
+    programar()
+    return () => clearTimeout(timer)
+  }, [])
+
+  const hoy = fechaGuatemala(now)
   const mes = now.getMonth() + 1
   const anio = now.getFullYear()
   const mesActual = `${anio}-${String(mes).padStart(2, '0')}`
@@ -192,24 +212,6 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   useEffect(() => {
     limpiarRegenerar()
   }, [payloadTexto, limpiarRegenerar])
-
-  // dia de hoy en Guatemala; se actualiza solo a la medianoche para que, si la
-  // pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar".
-  // el temporizador se vuelve a programar cada vez que se cumple: si la compu
-  // se suspendio o el reloj se ajusto y se cumple antes de tiempo, el dia no
-  // cambia pero se programa de nuevo hasta la siguiente medianoche
-  const [hoy, setHoy] = useState(() => fechaGuatemala(new Date()))
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    const programar = () => {
-      timer = setTimeout(() => {
-        setHoy(fechaGuatemala(new Date()))
-        programar()
-      }, msHastaMedianocheGuatemala(new Date()) + 1000)
-    }
-    programar()
-    return () => clearTimeout(timer)
-  }, [])
 
   const perspectivas = respuesta?.perspectivas ?? []
   const loadingIA = cargandoQuery || regenerar.isPending
