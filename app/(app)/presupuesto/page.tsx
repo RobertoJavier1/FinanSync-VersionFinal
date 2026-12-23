@@ -19,6 +19,7 @@ import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
 import EstadoVacio from '@/components/EstadoVacio'
 import AvisoError from '@/components/AvisoError'
+import Ventana from '@/components/Ventana'
 
 export default function PresupuestoPage() {
   const { user } = useAuth()
@@ -101,6 +102,17 @@ export default function PresupuestoPage() {
     setError('')
   }
 
+  function cerrarCrear() {
+    setShowModal(false)
+    resetModal()
+  }
+
+  function cancelarNuevaCategoria() {
+    setMostrarNuevaCategoria(false)
+    setNuevaCategoriaInput('')
+    setErrorCategoria('')
+  }
+
   async function handleCrear() {
     if (!user) return
     if (!finanzasLoaded) {
@@ -129,8 +141,7 @@ export default function PresupuestoPage() {
         monedaOrigen: finanzas.moneda,
       })
       queryClient.invalidateQueries({ queryKey: ['presupuestos', user.id, mes, anio] })
-      setShowModal(false)
-      resetModal()
+      cerrarCrear()
     } catch (e) {
       // el presupuesto repetido trae su propio mensaje, que dice que hacer
       setError(
@@ -328,10 +339,14 @@ export default function PresupuestoPage() {
           space-y-5: sin eso el fondo oscuro no cubre el borde de arriba */}
       {showModal && (
         <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <Ventana
+            idTitulo="titulo-crear-presupuesto"
+            onCerrar={cerrarCrear}
+            className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Crear Nuevo Presupuesto</h3>
-              <button onClick={() => { setShowModal(false); resetModal() }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <h3 id="titulo-crear-presupuesto" className="text-lg font-semibold text-slate-800 dark:text-slate-100">Crear Nuevo Presupuesto</h3>
+              <button onClick={cerrarCrear} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -358,6 +373,12 @@ export default function PresupuestoPage() {
                           e.preventDefault()
                           handleAgregarCategoria()
                         }
+                        // Escape cancela solo la categoria nueva: sin esto
+                        // cerraria toda la ventana y se perderia lo escrito
+                        if (e.key === 'Escape') {
+                          e.stopPropagation()
+                          cancelarNuevaCategoria()
+                        }
                       }}
                       placeholder="Nombre de la categoría"
                       autoFocus
@@ -373,11 +394,7 @@ export default function PresupuestoPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMostrarNuevaCategoria(false)
-                        setNuevaCategoriaInput('')
-                        setErrorCategoria('')
-                      }}
+                      onClick={cancelarNuevaCategoria}
                       aria-label="Cancelar"
                       className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                     >
@@ -438,7 +455,7 @@ export default function PresupuestoPage() {
 
               <div className="flex gap-3 pt-2">
                 <button
-                  onClick={() => { setShowModal(false); resetModal() }}
+                  onClick={cerrarCrear}
                   className="flex-1 py-2.5 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-sm"
                 >
                   Cancelar
@@ -452,7 +469,7 @@ export default function PresupuestoPage() {
                 </button>
               </div>
             </div>
-          </div>
+          </Ventana>
         </div>
       )}
     </div>

@@ -21,6 +21,7 @@ import SelectorIcono from '@/components/SelectorIcono'
 import Icono from '@/components/Icono'
 import EstadoVacio from '@/components/EstadoVacio'
 import AvisoError from '@/components/AvisoError'
+import Ventana from '@/components/Ventana'
 import { useQueryClient } from '@tanstack/react-query'
 
 export default function MetasPage() {
@@ -86,6 +87,16 @@ export default function MetasPage() {
     setError('')
   }
 
+  function cerrarCrear() {
+    setShowModal(false)
+    resetModal()
+  }
+
+  function cerrarContribucion() {
+    setContribucionId(null)
+    setErrorContribucion('')
+  }
+
   async function handleCrear() {
     if (!user) return
     if (!finanzasLoaded) {
@@ -114,8 +125,7 @@ export default function MetasPage() {
         monedaOrigen: finanzas.moneda,
       })
       queryClient.invalidateQueries({ queryKey: ['metas', user.id] })
-      setShowModal(false)
-      resetModal()
+      cerrarCrear()
     } catch {
       setError('Error al crear la meta. Intenta de nuevo.')
     } finally {
@@ -438,10 +448,14 @@ export default function MetasPage() {
           space-y-5: sin eso el fondo oscuro no cubre el borde de arriba */}
       {showModal && (
         <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <Ventana
+            idTitulo="titulo-crear-meta"
+            onCerrar={cerrarCrear}
+            className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Crear Meta de Ahorro</h3>
-              <button onClick={() => { setShowModal(false); resetModal() }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <h3 id="titulo-crear-meta" className="text-lg font-semibold text-slate-800 dark:text-slate-100">Crear Meta de Ahorro</h3>
+              <button onClick={cerrarCrear} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -508,7 +522,7 @@ export default function MetasPage() {
 
               <div className="flex gap-3 pt-2">
                 <button
-                  onClick={() => { setShowModal(false); resetModal() }}
+                  onClick={cerrarCrear}
                   className="flex-1 py-2.5 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-sm"
                 >
                   Cancelar
@@ -522,17 +536,21 @@ export default function MetasPage() {
                 </button>
               </div>
             </div>
-          </div>
+          </Ventana>
         </div>
       )}
 
       {/* modal para agregar una contribucion a una meta existente */}
       {contribucionMeta && (
         <div className="fixed inset-0 !mt-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-sm shadow-xl max-h-[90vh] overflow-y-auto">
+          <Ventana
+            idTitulo="titulo-contribucion"
+            onCerrar={cerrarContribucion}
+            className="bg-white dark:bg-slate-800 rounded-xl p-5 sm:p-6 w-full max-w-sm shadow-xl max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-5">
-              <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Agregar Contribución</h3>
-              <button onClick={() => { setContribucionId(null); setErrorContribucion('') }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <h3 id="titulo-contribucion" className="text-lg font-semibold text-slate-800 dark:text-slate-100">Agregar Contribución</h3>
+              <button onClick={cerrarContribucion} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -586,7 +604,7 @@ export default function MetasPage() {
             )}
             <div className="flex gap-3">
               <button
-                onClick={() => { setContribucionId(null); setErrorContribucion('') }}
+                onClick={cerrarContribucion}
                 className="flex-1 py-2.5 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 text-sm"
               >
                 Cancelar
@@ -600,7 +618,7 @@ export default function MetasPage() {
                 {aportando ? 'Guardando...' : 'Confirmar'}
               </button>
             </div>
-          </div>
+          </Ventana>
         </div>
       )}
     </div>

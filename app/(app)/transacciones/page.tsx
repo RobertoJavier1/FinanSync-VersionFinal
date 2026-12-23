@@ -14,6 +14,7 @@ import { sumarTransacciones } from '@/lib/resumenes'
 import SelectorMes from '@/components/SelectorMes'
 import EstadoVacio from '@/components/EstadoVacio'
 import AvisoError from '@/components/AvisoError'
+import Ventana from '@/components/Ventana'
 import {
   agruparPorDia, mensajeDiaSinTransacciones, paginar, rangoMes,
 } from '@/lib/lista-transacciones'
@@ -86,6 +87,7 @@ export default function TransaccionesPage() {
 
   // pide una URL firmada nueva cada vez (expira a los 15 min, no tiene caso guardarla)
   async function handleVerFactura(id: string) {
+    if (cargandoFacturaId === id) return
     setCargandoFacturaId(id)
     setErrorFactura('')
     try {
@@ -133,11 +135,12 @@ export default function TransaccionesPage() {
           <SelectorMes />
           {/* sin movimientos, el boton esta en el aviso del centro */}
           {!vacio && (
-            <Link href="/transacciones/agregar">
-              <button className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm">
-                <Plus className="w-4 h-4" />
-                Agregar Transacción
-              </button>
+            <Link
+              href="/transacciones/agregar"
+              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white px-4 py-2.5 rounded-lg font-medium transition-colors text-sm"
+            >
+              <Plus className="w-4 h-4" aria-hidden />
+              Agregar Transacción
             </Link>
           )}
         </div>
@@ -253,9 +256,11 @@ export default function TransaccionesPage() {
                     {t.facturaPath && (
                       <button
                         onClick={() => handleVerFactura(t.id)}
-                        disabled={cargandoFacturaId === t.id}
+                        // aria-disabled y no disabled: un boton deshabilitado pierde
+                        // el foco, y al cerrar la factura no habria a donde regresarlo
+                        aria-disabled={cargandoFacturaId === t.id}
                         aria-label="Ver factura"
-                        className="text-slate-400 hover:text-green-600 transition-colors disabled:opacity-50"
+                        className="text-slate-400 hover:text-green-600 transition-colors aria-disabled:opacity-50"
                       >
                         <Receipt className="w-4 h-4" />
                       </button>
@@ -314,7 +319,12 @@ export default function TransaccionesPage() {
           className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
           onClick={() => setFacturaUrl(null)}
         >
-          <div className="relative max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
+          <Ventana
+            etiqueta="Factura"
+            onCerrar={() => setFacturaUrl(null)}
+            className="relative max-w-lg w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               onClick={() => setFacturaUrl(null)}
               aria-label="Cerrar"
@@ -328,7 +338,7 @@ export default function TransaccionesPage() {
               alt="Factura"
               className="w-full max-h-[80vh] object-contain rounded-lg bg-white"
             />
-          </div>
+          </Ventana>
         </div>
       )}
 

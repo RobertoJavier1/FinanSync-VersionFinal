@@ -361,6 +361,10 @@ export default function ConfiguracionPage() {
                       <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{item.desc}</p>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.value}
+                      aria-label={item.label}
                       onClick={() => item.set(!item.value)}
                       className={`w-11 h-6 rounded-full transition-colors relative overflow-hidden ${item.value ? 'bg-green-500' : 'bg-slate-200 dark:bg-slate-600'}`}
                     >
