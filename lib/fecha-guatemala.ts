@@ -13,13 +13,3 @@ const formato = new Intl.DateTimeFormat('en-CA', {
 export function fechaGuatemala(ahora: Date): string {
   return formato.format(ahora)
 }
-
-// milisegundos que faltan para la proxima medianoche de Guatemala. Guatemala
-// esta en UTC-6 todo el año (no cambia de horario), asi que su medianoche es
-// siempre a las 06:00 UTC
-export function msHastaMedianocheGuatemala(ahora: Date): number {
-  const siguiente = new Date(ahora)
-  siguiente.setUTCHours(6, 0, 0, 0)
-  if (siguiente.getTime() <= ahora.getTime()) siguiente.setUTCDate(siguiente.getUTCDate() + 1)
-  return siguiente.getTime() - ahora.getTime()
-}

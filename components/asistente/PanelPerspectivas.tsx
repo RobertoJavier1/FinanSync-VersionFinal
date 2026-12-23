@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { useNotif } from '@/context/NotifContext'
 import { useFinanzas } from '@/context/FinanzasContext'
-import { fechaGuatemala, msHastaMedianocheGuatemala } from '@/lib/fecha-guatemala'
+import { fechaGuatemala } from '@/lib/fecha-guatemala'
 import { useGastoPorCategoria, useTransaccionesPorMes } from '@/hooks/useTransacciones'
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 import { sumarTransacciones } from '@/lib/resumenes'
@@ -84,23 +84,20 @@ export default function PanelPerspectivas({ onPreguntar }: Props) {
   const isDark = tema === 'oscuro'
 
   // fecha de hoy, fija entre renders: de aqui salen el mes que se analiza y el
-  // dia del limite. se actualiza sola a la medianoche de Guatemala para que, si
-  // la pestaña queda abierta, el limite de ayer deje de bloquear "Regenerar" y
-  // el dia 1 se pase al mes nuevo.
-  // el temporizador se vuelve a programar cada vez que se cumple: si la compu
-  // se suspendio o el reloj se ajusto y se cumple antes de tiempo, el dia no
-  // cambia pero se programa de nuevo hasta la siguiente medianoche
+  // dia del limite. si la pestaña queda abierta se actualiza sola, para que el
+  // limite de ayer deje de bloquear "Regenerar" y el dia 1 se pase al mes nuevo.
+  // se revisa al volver a la pestaña y cada minuto, y no con un temporizador a
+  // la medianoche: ese se atrasa si la compu se suspende, y la medianoche de
+  // Guatemala (el limite) no es la del navegador (el mes) en otra zona horaria
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    const programar = () => {
-      timer = setTimeout(() => {
-        setNow(new Date())
-        programar()
-      }, msHastaMedianocheGuatemala(new Date()) + 1000)
+    const actualizar = () => setNow(new Date())
+    const cadaMinuto = setInterval(actualizar, 60_000)
+    document.addEventListener('visibilitychange', actualizar)
+    return () => {
+      clearInterval(cadaMinuto)
+      document.removeEventListener('visibilitychange', actualizar)
     }
-    programar()
-    return () => clearTimeout(timer)
   }, [])
 
   const hoy = fechaGuatemala(now)
