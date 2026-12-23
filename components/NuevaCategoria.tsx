@@ -5,14 +5,16 @@ import { useFinanzas } from '@/context/FinanzasContext'
 import type { EstadoNuevaCategoria } from '@/hooks/useNuevaCategoria'
 
 // boton "+ Nueva categoría" y la fila para escribirla, debajo del selector de
-// categoria de un formulario. recibe lo que devuelve useNuevaCategoria
-export default function NuevaCategoria({ estado }: { estado: EstadoNuevaCategoria }) {
+// categoria de un formulario. recibe lo que devuelve useNuevaCategoria.
+// con oculta no se ven ni el boton ni la fila, pero el error si: pudo fallar
+// mientras aparecia otra cosa en su lugar
+export default function NuevaCategoria({ estado, oculta = false }: { estado: EstadoNuevaCategoria; oculta?: boolean }) {
   const { finanzasLoaded } = useFinanzas()
   const { abierta, nombre, setNombre, agregando, error, abrir, cancelar, agregar } = estado
 
   return (
     <>
-      {abierta ? (
+      {oculta ? null : abierta ? (
         <div className="mt-2 flex items-center gap-2">
           <input
             type="text"
