@@ -290,10 +290,12 @@ export default function AgregarTransaccionPage() {
     <div className="p-4 md:p-6 dark:bg-slate-900 min-h-screen">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6 md:mb-8">
-        <Link href="/transacciones">
-          <button className="text-slate-600 hover:text-slate-800 transition-colors">
-            <ChevronLeft className="w-6 h-6" />
-          </button>
+        <Link
+          href="/transacciones"
+          aria-label="Volver a Transacciones"
+          className="text-slate-600 hover:text-slate-800 transition-colors"
+        >
+          <ChevronLeft className="w-6 h-6" aria-hidden />
         </Link>
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Agregar Transacción</h1>
       </div>
@@ -603,13 +605,11 @@ export default function AgregarTransaccionPage() {
         ) : (
         /* Buttons */
         <div className="grid grid-cols-2 gap-3 pt-2">
-          <Link href="/transacciones">
-            <button
-              type="button"
-              className="w-full py-3 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-sm"
-            >
-              Cancelar
-            </button>
+          <Link
+            href="/transacciones"
+            className="w-full py-3 border border-slate-200 dark:border-slate-600 rounded-lg text-slate-600 dark:text-slate-300 font-medium flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-sm"
+          >
+            Cancelar
           </Link>
           <button
             type="submit"
