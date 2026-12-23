@@ -20,6 +20,14 @@ let bucket: Bucket | null = null
 
 function getBucket(): Bucket {
   if (!bucket) {
+    // sin el nombre, la libreria falla con un mensaje generico que no dice que
+    // variable falta. las rutas registran este error y al usuario le responden
+    // el suyo, asi que el nombre de la variable no sale del servidor
+    const nombre = process.env.GCS_BUCKET_NAME
+    if (!nombre) {
+      throw new Error('Falta la variable de entorno GCS_BUCKET_NAME: sin el nombre del bucket no se pueden guardar ni leer las facturas')
+    }
+
     const email = process.env.GCS_CLIENT_EMAIL
     const clave = process.env.GCS_PRIVATE_KEY
 
@@ -37,7 +45,7 @@ function getBucket(): Bucket {
         : {}),
     })
 
-    bucket = storage.bucket(process.env.GCS_BUCKET_NAME!)
+    bucket = storage.bucket(nombre)
   }
   return bucket
 }
