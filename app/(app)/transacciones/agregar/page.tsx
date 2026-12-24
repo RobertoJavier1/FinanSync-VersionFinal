@@ -1,10 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Check, Camera, Upload, X, FileText } from 'lucide-react'
+import { ChevronLeft, Check } from 'lucide-react'
+import AvisoFacturaPendiente from '@/components/transacciones/AvisoFacturaPendiente'
+import CampoCategoria from '@/components/transacciones/CampoCategoria'
+import SeccionFactura from '@/components/transacciones/SeccionFactura'
 import { useAuth } from '@/context/AuthContext'
 import { useFinanzas } from '@/context/FinanzasContext'
 import { agregarTransaccion, subirFacturaTransaccion } from '@/lib/transacciones'
@@ -46,17 +49,12 @@ export default function AgregarTransaccionPage() {
   const [analizandoFactura, setAnalizandoFactura] = useState(false)
   const [errorFactura, setErrorFactura] = useState('')
   const [categoriaSugerida, setCategoriaSugerida] = useState<string | null>(null)
-  const [agregandoCategoria, setAgregandoCategoria] = useState(false)
-  const [mostrarNuevaCategoria, setMostrarNuevaCategoria] = useState(false)
-  const [nuevaCategoriaInput, setNuevaCategoriaInput] = useState('')
-  const [errorCategoria, setErrorCategoria] = useState('')
+  const [agregandoSugerida, setAgregandoSugerida] = useState(false)
   // si la transaccion se guardo pero la imagen de la factura no se pudo subir,
   // aqui queda su id para reintentar la subida sin crear otra transaccion
   const [idGuardada, setIdGuardada] = useState<string | null>(null)
   const [errorSubida, setErrorSubida] = useState('')
   const [subiendoFactura, setSubiendoFactura] = useState(false)
-  const inputCamaraRef = useRef<HTMLInputElement>(null)
-  const inputArchivoRef = useRef<HTMLInputElement>(null)
 
   // libera el object URL anterior para no filtrar memoria al cambiar/quitar la imagen
   useEffect(() => {
@@ -144,7 +142,7 @@ export default function AgregarTransaccionPage() {
   // deja seleccionada en el formulario
   async function handleAgregarCategoriaSugerida() {
     if (!categoriaSugerida) return
-    setAgregandoCategoria(true)
+    setAgregandoSugerida(true)
     try {
       await guardar({ moneda: finanzas.moneda, categorias: [...finanzas.categorias, categoriaSugerida] })
       setCategory((prev) => prev || categoriaSugerida)
@@ -152,35 +150,7 @@ export default function AgregarTransaccionPage() {
     } catch {
       setErrorFactura('No se pudo agregar la categoría')
     } finally {
-      setAgregandoCategoria(false)
-    }
-  }
-
-  // agrega una categoria escrita a mano (boton "+ Nueva categoria"), sin salir
-  // de este formulario ni pasar por Configuracion
-  async function handleAgregarCategoriaManual() {
-    const nombre = nuevaCategoriaInput.trim()
-    if (!nombre) return
-    setErrorCategoria('')
-
-    // ya existe: solo la selecciona, no hace falta llamar a guardar()
-    if (finanzas.categorias.includes(nombre)) {
-      setCategory(nombre)
-      setMostrarNuevaCategoria(false)
-      setNuevaCategoriaInput('')
-      return
-    }
-
-    setAgregandoCategoria(true)
-    try {
-      await guardar({ moneda: finanzas.moneda, categorias: [...finanzas.categorias, nombre] })
-      setCategory(nombre)
-      setMostrarNuevaCategoria(false)
-      setNuevaCategoriaInput('')
-    } catch {
-      setErrorCategoria('No se pudo agregar la categoría')
-    } finally {
-      setAgregandoCategoria(false)
+      setAgregandoSugerida(false)
     }
   }
 
@@ -306,102 +276,15 @@ export default function AgregarTransaccionPage() {
             bloquean: un cambio ya no se guardaria, y elegir otra foto gastaria
             una lectura de factura del dia */}
         <fieldset disabled={idGuardada !== null} className="space-y-6 min-w-0 disabled:opacity-60">
-        {/* Escanear o subir factura */}
-        <div>
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-            Factura (Opcional)
-          </p>
-
-          {!facturaPreviewUrl ? (
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => inputCamaraRef.current?.click()}
-                className="flex flex-col items-center justify-center gap-2 py-5 rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:border-green-400 hover:text-green-500 transition-colors text-sm font-medium"
-              >
-                <Camera className="w-5 h-5" />
-                Tomar foto
-              </button>
-              <button
-                type="button"
-                onClick={() => inputArchivoRef.current?.click()}
-                className="flex flex-col items-center justify-center gap-2 py-5 rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:border-green-400 hover:text-green-500 transition-colors text-sm font-medium"
-              >
-                <Upload className="w-5 h-5" />
-                Subir imagen
-              </button>
-            </div>
-          ) : (
-            <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-slate-600">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={facturaPreviewUrl}
-                alt="Vista previa de la factura"
-                className="w-full max-h-64 object-contain bg-slate-100 dark:bg-slate-900"
-              />
-              {/* overlay mientras Gemini analiza la imagen, tapa la foto para que quede claro que esta ocupado */}
-              {analizandoFactura && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/60 text-white text-sm">
-                  <div className="w-6 h-6 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  Analizando factura...
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={handleQuitarFactura}
-                aria-label="Quitar factura"
-                className="absolute top-2 right-2 p-1.5 rounded-full bg-slate-900/70 text-white hover:bg-slate-900/90 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 dark:bg-slate-700 text-xs text-slate-500 dark:text-slate-300">
-                <FileText className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{facturaImagen?.name}</span>
-              </div>
-            </div>
-          )}
-
-          {errorFactura ? (
-            <p className="text-xs text-amber-500 mt-2">
-              {facturaImagen ? (
-                <>
-                  {errorFactura} — puedes llenar el formulario manualmente o{' '}
-                  <button
-                    type="button"
-                    onClick={() => analizarFactura(facturaImagen)}
-                    className="underline font-medium hover:text-amber-600"
-                  >
-                    reintentar
-                  </button>
-                  .
-                </>
-              ) : (
-                <>{errorFactura}</>
-              )}
-            </p>
-          ) : (
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-2">
-              Al elegir la foto se intenta llenar el formulario automáticamente.
-            </p>
-          )}
-
-          {/* inputs ocultos: capture=environment abre la camara directo en movil */}
-          <input
-            ref={inputCamaraRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
-            onChange={handleSeleccionarFactura}
-            className="hidden"
-          />
-          <input
-            ref={inputArchivoRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleSeleccionarFactura}
-            className="hidden"
-          />
-        </div>
+        <SeccionFactura
+          imagen={facturaImagen}
+          previewUrl={facturaPreviewUrl}
+          analizando={analizandoFactura}
+          error={errorFactura}
+          onSeleccionar={handleSeleccionarFactura}
+          onQuitar={handleQuitarFactura}
+          onReintentar={analizarFactura}
+        />
 
         {/* Type Toggle */}
         <div>
@@ -455,91 +338,13 @@ export default function AgregarTransaccionPage() {
           </div>
         </div>
 
-        {/* Category */}
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Categoría *</label>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            required
-            // la lista sale de la configuracion: antes de cargar serian las
-            // categorias por defecto, no las del usuario
-            disabled={!finanzasLoaded}
-            className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-200 outline-none focus:ring-2 focus:ring-green-500 cursor-pointer text-sm disabled:opacity-60 disabled:cursor-wait"
-          >
-            <option value="">{finanzasLoaded ? 'Selecciona una categoría' : 'Cargando categorías...'}</option>
-            {finanzas.categorias.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-
-          {categoriaSugerida && (
-            <div className="mt-2 flex items-center justify-between gap-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2">
-              <p className="text-xs text-green-700 dark:text-green-400">
-                La factura sugiere la categoría <span className="font-semibold">{categoriaSugerida}</span>, que no tienes agregada.
-              </p>
-              <button
-                type="button"
-                onClick={handleAgregarCategoriaSugerida}
-                disabled={agregandoCategoria || !finanzasLoaded}
-                className="shrink-0 text-xs font-medium text-green-700 dark:text-green-400 underline disabled:opacity-50"
-              >
-                {agregandoCategoria ? 'Agregando...' : 'Agregar y usar'}
-              </button>
-            </div>
-          )}
-
-          {/* agregar una categoria nueva sin salir del formulario ni ir a Configuracion */}
-          {!categoriaSugerida && (
-            mostrarNuevaCategoria ? (
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={nuevaCategoriaInput}
-                  onChange={(e) => setNuevaCategoriaInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      handleAgregarCategoriaManual()
-                    }
-                  }}
-                  placeholder="Nombre de la categoría"
-                  autoFocus
-                  className="flex-1 px-3 py-2 bg-slate-100 dark:bg-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-green-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleAgregarCategoriaManual}
-                  disabled={agregandoCategoria || !finanzasLoaded || !nuevaCategoriaInput.trim()}
-                  className="shrink-0 text-xs font-medium text-green-600 dark:text-green-400 underline disabled:opacity-50"
-                >
-                  {agregandoCategoria ? 'Agregando...' : 'Agregar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMostrarNuevaCategoria(false)
-                    setNuevaCategoriaInput('')
-                    setErrorCategoria('')
-                  }}
-                  aria-label="Cancelar"
-                  className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setMostrarNuevaCategoria(true)}
-                className="mt-2 text-xs font-medium text-green-600 dark:text-green-400 hover:underline"
-              >
-                + Nueva categoría
-              </button>
-            )
-          )}
-          {errorCategoria && <p className="text-xs text-red-500 mt-1">{errorCategoria}</p>}
-        </div>
+        <CampoCategoria
+          categoria={category}
+          onElegir={setCategory}
+          sugerida={categoriaSugerida}
+          agregandoSugerida={agregandoSugerida}
+          onAgregarSugerida={handleAgregarCategoriaSugerida}
+        />
 
         {/* Date */}
         <div>
@@ -573,35 +378,13 @@ export default function AgregarTransaccionPage() {
         )}
 
         {idGuardada ? (
-          // la transaccion ya esta guardada: en vez de Guardar (que crearia
-          // otra igual) se ofrece reintentar la subida o seguir sin la imagen
-          <div
-            role="alert"
-            className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 space-y-3"
-          >
-            <p className="text-sm text-amber-700 dark:text-amber-400">
-              La transacción se guardó, pero la imagen de la factura no se pudo subir
-              {errorSubida ? `: ${errorSubida}` : '.'}
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={irALista}
-                disabled={subiendoFactura}
-                className="w-full py-2.5 border border-amber-300 dark:border-amber-700 rounded-lg text-amber-700 dark:text-amber-400 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50 transition-colors text-sm"
-              >
-                Continuar sin imagen
-              </button>
-              <button
-                type="button"
-                onClick={handleReintentarSubida}
-                disabled={subiendoFactura || !facturaImagen}
-                className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg font-medium transition-colors text-sm"
-              >
-                {subiendoFactura ? 'Subiendo...' : 'Reintentar subida'}
-              </button>
-            </div>
-          </div>
+          <AvisoFacturaPendiente
+            error={errorSubida}
+            subiendo={subiendoFactura}
+            hayImagen={facturaImagen !== null}
+            onContinuar={irALista}
+            onReintentar={handleReintentarSubida}
+          />
         ) : (
         /* Buttons */
         <div className="grid grid-cols-2 gap-3 pt-2">
