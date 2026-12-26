@@ -16,6 +16,7 @@ import { useGastoPorCategoria, useTransaccionesPorMes } from '@/hooks/useTransac
 import { progresoMetas, progresoPresupuestos } from '@/lib/progreso'
 import { sumarTransacciones } from '@/lib/resumenes'
 import { SIMBOLOS } from '@/lib/monedas'
+import { pedir } from '@/lib/pedir'
 import EstadoVacio from '@/components/EstadoVacio'
 import { usePresupuestos } from '@/hooks/usePresupuestos'
 import { useMetas } from '@/hooks/useMetas'
@@ -45,7 +46,7 @@ interface RespuestaPerspectivas {
 }
 
 async function pedirPerspectivas(payload: object, forzar: boolean): Promise<RespuestaPerspectivas> {
-  const res = await fetch('/api/perspectivas', {
+  const res = await pedir('/api/perspectivas', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...payload, forzar }),

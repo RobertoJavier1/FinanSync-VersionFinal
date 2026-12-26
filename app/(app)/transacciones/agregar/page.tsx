@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
@@ -47,6 +47,8 @@ export default function AgregarTransaccionPage() {
   const [facturaImagen, setFacturaImagen] = useState<File | null>(null)
   const [facturaPreviewUrl, setFacturaPreviewUrl] = useState<string | null>(null)
   const [analizandoFactura, setAnalizandoFactura] = useState(false)
+  // la lectura en curso, para cancelarla si se quita la foto o se elige otra
+  const lecturaRef = useRef<AbortController | null>(null)
   const [errorFactura, setErrorFactura] = useState('')
   const [categoriaSugerida, setCategoriaSugerida] = useState<string | null>(null)
   const [agregandoSugerida, setAgregandoSugerida] = useState(false)
@@ -84,6 +86,10 @@ export default function AgregarTransaccionPage() {
   }
 
   function handleQuitarFactura() {
+    // si se estaba leyendo, se cancela: su respuesta llenaria el formulario con
+    // los datos de una foto que ya no esta
+    lecturaRef.current?.abort()
+    setAnalizandoFactura(false)
     if (facturaPreviewUrl) URL.revokeObjectURL(facturaPreviewUrl)
     setFacturaImagen(null)
     setFacturaPreviewUrl(null)
@@ -95,6 +101,9 @@ export default function AgregarTransaccionPage() {
   // usa updates funcionales (prev => ...) porque esto es async: para cuando la
   // respuesta llega, el usuario ya pudo haber escrito algo mas en el formulario.
   async function analizarFactura(file: File) {
+    lecturaRef.current?.abort() // solo cuenta la ultima foto elegida
+    const lectura = new AbortController()
+    lecturaRef.current = lectura
     setAnalizandoFactura(true)
     setErrorFactura('')
     try {
@@ -102,7 +111,7 @@ export default function AgregarTransaccionPage() {
       formData.append('imagen', file)
       formData.append('categorias', JSON.stringify(finanzas.categorias))
 
-      const res = await fetch('/api/facturas', { method: 'POST', body: formData })
+      const res = await fetch('/api/facturas', { method: 'POST', body: formData, signal: lectura.signal })
       const data: FacturaExtraida & { error?: string } = await res.json()
 
       if (!res.ok) {
@@ -131,9 +140,11 @@ export default function AgregarTransaccionPage() {
         }
       }
     } catch {
-      setErrorFactura('No se pudo analizar la factura')
+      // cancelarla tambien llega aqui, pero no es un error que avisar
+      if (!lectura.signal.aborted) setErrorFactura('No se pudo analizar la factura')
     } finally {
-      setAnalizandoFactura(false)
+      // si se cancelo, puede que ya se este leyendo otra foto
+      if (!lectura.signal.aborted) setAnalizandoFactura(false)
     }
   }
 

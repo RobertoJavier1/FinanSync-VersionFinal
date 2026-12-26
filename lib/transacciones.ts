@@ -7,6 +7,7 @@ import { supabase } from './supabase/client'
 import type { Database } from './supabase/types'
 import { getCategorias, asegurarCategoria } from './categorias'
 import { formatearFecha } from './meses'
+import { pedir } from './pedir'
 
 // una fila de la tabla tal como la devuelve Supabase (snake_case, fecha
 // "YYYY-MM-DD"); mapearFilas la convierte en la interfaz Transaccion de la UI
@@ -110,7 +111,7 @@ export async function subirFacturaTransaccion(idTransaccion: string, imagen: Fil
   formData.append('imagen', imagen)
   formData.append('idTransaccion', idTransaccion)
 
-  const res = await fetch('/api/facturas/subir', { method: 'POST', body: formData })
+  const res = await pedir('/api/facturas/subir', { method: 'POST', body: formData })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     throw new Error(data.error || 'Error al guardar la imagen de la factura')
